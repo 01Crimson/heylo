@@ -17,9 +17,9 @@
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --color-primary: #8b5cf6;
-  --color-secondary: #6366f1;
-  --color-accent: #22d3ee;
+  --color-primary: #2f7dff;
+  --color-secondary: #0a4bd0;
+  --color-accent: #38bdf8;
   --font-sans: var(--font-system);
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
 }

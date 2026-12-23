@@ -2,6 +2,7 @@ import type { Gender, Privacy, PrivateData, Profile, Visibility } from '@/types/
 import { ageOn } from '@/utils/age';
 import { UserError } from './errors';
 import { firebase } from './firebase';
+import { deleteAllPosts } from './posts';
 
 const sdk = () => import('firebase/firestore');
 
@@ -121,6 +122,8 @@ export async function deleteAccountData(uid: string, username: string) {
   ];
   const presenceId = account.data()?.presenceId;
   if (presenceId) extras.push(doc(db, 'presence', presenceId));
+  await deleteAllPosts(uid);
+  extras.push(doc(db, 'walls', uid));
   // One by one: a missing document must not stop the others.
   await Promise.allSettled(extras.map((ref) => deleteDoc(ref)));
 

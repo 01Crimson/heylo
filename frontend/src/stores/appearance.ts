@@ -10,7 +10,7 @@ interface AppearanceStore extends AppearanceSettings {
 export const useAppearance = create<AppearanceStore>()(
   persist(
     (set) => ({
-      theme: 'system',
+      theme: 'dark',
       reduceTransparency: false,
       reduceMotion: false,
       update: (change) => set(change),

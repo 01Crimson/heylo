@@ -24,7 +24,7 @@ export function MeetingScene({ progress }: { progress: MotionValue<number> }) {
     <div className="relative h-72 w-full max-w-sm shrink-0 short:-my-9 short:scale-75 sideways:-my-12 sideways:w-1/2 sideways:scale-[.67]" aria-hidden="true">
       <motion.div
         style={{ x: leftX, y: leftY }}
-        className={`${orb} grid place-items-center bg-[radial-gradient(circle_at_32%_24%,#c4b0ff,#8b5cf6_48%,#5b4ee0)]`}
+        className={`${orb} grid place-items-center bg-[radial-gradient(circle_at_32%_24%,#9ac8ff,#1f6dff_48%,#0a3fb8)]`}
       >
         <motion.span style={{ opacity: hello }} className="text-[1.375rem] font-bold text-white">
           Kumusta!
@@ -32,9 +32,9 @@ export function MeetingScene({ progress }: { progress: MotionValue<number> }) {
       </motion.div>
       <motion.div
         style={{ x: rightX, y: rightY }}
-        className={`${orb} grid place-items-center bg-[radial-gradient(circle_at_32%_24%,rgba(165,243,252,.92),rgba(34,211,238,.7)_46%,rgba(99,102,241,.78))]`}
+        className={`${orb} grid place-items-center bg-[radial-gradient(circle_at_32%_24%,rgba(214,240,255,.94),rgba(86,196,255,.8)_46%,rgba(30,110,255,.8))]`}
       >
-        <motion.span style={{ opacity: hello }} className="text-[1.375rem] font-bold text-[#080B14]">
+        <motion.span style={{ opacity: hello }} className="text-[1.375rem] font-bold text-[#000207]">
           Hello!
         </motion.span>
       </motion.div>
@@ -57,7 +57,7 @@ export function MeetingScene({ progress }: { progress: MotionValue<number> }) {
         style={{ y: paneY, opacity: paneOpacity }}
         className="absolute inset-0 m-auto h-40 w-64"
       >
-        <div className="glass flex size-full flex-col justify-center gap-3 rounded-[1.75rem] bg-[#080B14]/60! px-5 text-white">
+        <div className="glass flex size-full flex-col justify-center gap-3 rounded-[1.75rem] bg-[#000207]/60! px-5 text-white">
           <LockKeyhole size={24} className="mb-1" />
           {['Exact birthday', 'Email and location'].map((name) => (
             <span key={name} className="flex items-center justify-between text-[0.9375rem] font-medium">

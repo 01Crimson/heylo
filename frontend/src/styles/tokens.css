@@ -4,8 +4,8 @@
     -apple-system, 'SF Pro Text', 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
 
   /* White 1rem labels sit on this, so it is a touch deeper than the brand primary. */
-  --cta-from: #7a49ea;
-  --cta-to: #5457e6;
+  --cta-from: #1668f0;
+  --cta-to: #0a4bd0;
 
   /* Older Android web views report 0 through env(), so the app sets the variables itself. */
   --safe-t: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
@@ -17,39 +17,39 @@
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #080b14;
-  --ink: #f3f4fb;
-  --ink-2: #c4c9dc;
-  --ink-3: #abb2ca;
-  --line: rgba(255, 255, 255, 0.09);
-  --fill: rgba(255, 255, 255, 0.08);
-  --link: #67e8f9;
-  --focus: #67e8f9;
+  --bg: #000207;
+  --ink: #f2f6ff;
+  --ink-2: #b9c6de;
+  --ink-3: #9dadca;
+  --line: rgba(148, 190, 255, 0.14);
+  --fill: rgba(120, 170, 255, 0.11);
+  --link: #7cc0ff;
+  --focus: #7cc0ff;
   --good: #6ee7b7;
   --warn: #fcd34d;
   --bad: #fda4af;
 
-  --glass-bg: rgba(255, 255, 255, 0.1);
-  --glass-border: rgba(255, 255, 255, 0.2);
-  --glass-shine: rgba(255, 255, 255, 0.5);
+  --glass-bg: rgba(110, 165, 255, 0.1);
+  --glass-border: rgba(150, 195, 255, 0.22);
+  --glass-shine: rgba(190, 220, 255, 0.5);
   --glass-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.65);
-  --glass-solid: #1a1e2e;
+  --glass-solid: #0c1426;
 
-  --glow-a: rgba(139, 92, 246, 0.34);
-  --glow-b: rgba(34, 211, 238, 0.17);
-  --glow-c: rgba(236, 72, 153, 0.13);
+  --glow-a: rgba(24, 100, 255, 0.3);
+  --glow-b: rgba(14, 145, 255, 0.17);
+  --glow-c: rgba(40, 70, 220, 0.16);
 }
 
 html[data-theme='light'] {
   color-scheme: light;
-  --bg: #f4f6fc;
-  --ink: #12152a;
-  --ink-2: #474d6b;
-  --ink-3: #5f6684;
+  --bg: #f3f7fe;
+  --ink: #061226;
+  --ink-2: #3c4b66;
+  --ink-3: #54637f;
   --line: rgba(18, 21, 42, 0.09);
   --fill: rgba(18, 21, 42, 0.06);
-  --link: #0b6a84;
-  --focus: #5b21b6;
+  --link: #0a55c4;
+  --focus: #0a4bd0;
   --good: #047857;
   --warn: #92400e;
   --bad: #be123c;
@@ -57,10 +57,10 @@ html[data-theme='light'] {
   --glass-bg: rgba(255, 255, 255, 0.52);
   --glass-border: rgba(255, 255, 255, 0.75);
   --glass-shine: rgba(255, 255, 255, 1);
-  --glass-shadow: 0 16px 36px -18px rgba(49, 46, 129, 0.32);
+  --glass-shadow: 0 16px 36px -18px rgba(10, 50, 130, 0.3);
   --glass-solid: #ffffff;
 
-  --glow-a: rgba(139, 92, 246, 0.26);
-  --glow-b: rgba(34, 211, 238, 0.24);
-  --glow-c: rgba(236, 72, 153, 0.13);
+  --glow-a: rgba(40, 120, 255, 0.24);
+  --glow-b: rgba(56, 189, 248, 0.24);
+  --glow-c: rgba(80, 110, 255, 0.13);
 }

@@ -52,6 +52,8 @@ export const routes: RouteObject[] = [
             Component: AppLayout,
             children: [
               { path: 'home', lazy: page(() => import('@/pages/HomePage')) },
+              { path: 'feed', lazy: page(() => import('@/pages/FeedPage')) },
+              { path: 'people/:uid', lazy: page(() => import('@/pages/PersonPage')) },
               { path: 'friends', lazy: page(() => import('@/pages/FriendsPage')) },
               { path: 'messages', lazy: page(() => import('@/pages/MessagesPage')) },
               { path: 'profile', lazy: page(() => import('@/pages/ProfilePage')) },

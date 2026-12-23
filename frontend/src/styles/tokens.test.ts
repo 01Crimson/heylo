@@ -26,17 +26,17 @@ const over = (top: number[], alpha: number, base: number[]) =>
   top.map((c, i) => c * alpha + (base[i] ?? 0) * (1 - alpha));
 
 const white = [255, 255, 255];
-const violet = channels('#8b5cf6');
+const blue = channels('#1864ff');
 const inks = ['ink', 'ink-2', 'ink-3', 'link', 'good', 'warn', 'bad'];
 
-// The hardest case: glass sitting on the strongest part of the violet glow.
+// The hardest case: glass sitting on the strongest part of the blue glow.
 test.each([
-  ['dark', 0.34, 0.1],
-  ['light', 0.26, 0.52],
+  ['dark', 0.3, 0.1],
+  ['light', 0.24, 0.52],
 ])('%s text passes WCAG AA on the page and on glass', (theme, glow, glass) => {
   const colors = block(`data-theme='${theme}'`);
   const page = channels(colors['bg'] ?? '');
-  const surface = over(white, glass, over(violet, glow, page));
+  const surface = over(white, glass, over(blue, glow, page));
   const failures = inks.flatMap((name) => {
     const ink = channels(colors[name] ?? '');
     return [page, surface]

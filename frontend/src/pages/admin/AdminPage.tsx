@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate } from 'react-router';
 import { Form, FormError, SelectField } from '@/components/forms';
+import { Gallery } from '@/components/posts/Gallery';
 import { ProfileCard } from '@/components/profile/ProfileCard';
 import { Button, Chip, SegmentedControl, Skeleton, TextField } from '@/components/ui';
 import { useAction } from '@/hooks/useAction';
@@ -10,7 +11,9 @@ import {
   answerAppeal, assignReport, lookUp, myRole, openAppeals, openReports, recentAudit, removeRole, resolveReport,
   restore, setRole, statistics, suspend, type AppealRow, type AuditRow, type Person, type ReportRow, type Role,
 } from '@/services/admin';
+import { removeAsStaff, reportedPost } from '@/services/posts';
 import { useSession } from '@/stores/session';
+import type { Post } from '@/types/post';
 import { REPORT_CATEGORIES } from '@/types/social';
 
 type Tab = 'overview' | 'reports' | 'appeals' | 'people' | 'log';
@@ -132,9 +135,10 @@ function ReportCard({ report: r, me, role, reporters, onDone }: { report: Report
         {reporters > 1 && <Chip className="text-warn!">Reported by {reporters} people</Chip>}
         {r.assignedTo && <Chip>Taken by <Name uid={r.assignedTo} /></Chip>}
       </div>
-      <p className="text-ink-2"><Name uid={r.from} /> reported <strong className="text-ink"><Name uid={r.against} /></strong> on {when(r.at)}{r.callId ? ' after a call' : ''}.</p>
+      <p className="text-ink-2"><Name uid={r.from} /> reported <strong className="text-ink"><Name uid={r.against} /></strong> on {when(r.at)}{r.post ? ' for a post' : r.callId ? ' after a call' : ''}.</p>
+      {r.post && <ReportedPost report={r} me={me} />}
       {r.details && <p className="break-words whitespace-pre-wrap">{r.details}</p>}
-      {r.messages.length > 0 && (
+      {!r.post && r.messages.length > 0 && (
         <details>
           <summary className="cursor-pointer font-medium">Chat messages ({r.messages.length})</summary>
           <p className="text-note mt-1 text-ink-3">Sent by the person reporting. They can’t be independently confirmed.</p>
@@ -150,6 +154,33 @@ function ReportCard({ report: r, me, role, reporters, onDone }: { report: Report
         <Button variant="primary" loading={pending} disabled={decision.trim().length < 3} onClick={() => void run(async () => { await resolveReport(me, r, decision.trim()); onDone(); })}>Resolve</Button>
       </div>
     </article>
+  );
+}
+
+function ReportedPost({ report: r, me }: { report: ReportRow; me: string }) {
+  const [post, setPost] = useState<Post | null | undefined>();
+  const { pending, error, run } = useAction();
+  const { callId, against, post: place } = r;
+  useEffect(() => {
+    void reportedPost({ id: callId, author: against, audience: place === 'feed' ? 'everyone' : 'friends' })
+      .then(setPost)
+      .catch(() => setPost(null));
+  }, [callId, against, place]);
+  if (post === undefined) return <Skeleton className="h-24 rounded-3xl!" />;
+  if (post === null) return <p className="text-ink-2">The post is gone.</p>;
+  return (
+    <div className="space-y-3 rounded-3xl border border-line p-4">
+      <p className="text-note text-ink-2">{post.audience === 'everyone' ? 'Public post' : 'Friends-only post'} · {post.flags} {post.flags === 1 ? 'report' : 'reports'}</p>
+      {post.text && <p className="break-words whitespace-pre-wrap">{post.text}</p>}
+      {post.media.length > 0 && (
+        <details>
+          <summary className="cursor-pointer font-medium">Show photos and videos ({post.media.length})</summary>
+          <Gallery post={post} className="mt-3 max-w-xs" />
+        </details>
+      )}
+      <FormError>{error}</FormError>
+      <Button variant="danger" loading={pending} onClick={() => void run(async () => { await removeAsStaff(me, post, categoryName(r.category)); setPost(null); })}>Remove post</Button>
+    </div>
   );
 }
 

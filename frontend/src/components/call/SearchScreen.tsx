@@ -28,7 +28,7 @@ export function SearchScreen() {
 
   return (
     <div className="over-video relative flex min-h-dvh flex-col items-center justify-between overflow-clip px-6 pt-[calc(var(--safe-t)+2rem)] pb-[calc(var(--safe-b)+1.75rem)] text-center text-white">
-      <div className="absolute inset-0 -z-10 bg-[#080B14]" aria-hidden="true">
+      <div className="absolute inset-0 -z-10 bg-[#000207]" aria-hidden="true">
         {stream && camera && (
           <Video stream={stream} muted mirrored label="" className="scale-110 opacity-45 blur-2xl" />
         )}
@@ -43,7 +43,7 @@ export function SearchScreen() {
             <motion.span
               key={ring}
               aria-hidden="true"
-              className="absolute inset-0 rounded-full border-2 border-[#a78bfa]"
+              className="absolute inset-0 rounded-full border-2 border-[#5aa2ff]"
               initial={{ scale: 0.5, opacity: 0 }}
               animate={{ scale: 1.15, opacity: [0, 0.65, 0] }}
               transition={{ duration: 3.6, repeat: Infinity, delay: ring * 1.2, ease: 'easeOut' }}
