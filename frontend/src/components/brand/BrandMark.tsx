@@ -28,12 +28,12 @@ export function BrandMark({ size = 32, animated = false }: BrandMarkProps) {
     >
       <defs>
         <linearGradient id={`${id}l`} x1="16" y1="12" x2="56" y2="88" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#B79CFF" />
-          <stop offset="1" stopColor="#6366F1" />
+          <stop stopColor="#8FC2FF" />
+          <stop offset="1" stopColor="#1257E8" />
         </linearGradient>
         <linearGradient id={`${id}r`} x1="84" y1="12" x2="44" y2="88" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#22D3EE" />
-          <stop offset="1" stopColor="#7C6CF6" />
+          <stop stopColor="#4FD0FF" />
+          <stop offset="1" stopColor="#2B7BFF" />
         </linearGradient>
         <linearGradient id={`${id}s`} x1="0" y1="16" x2="0" y2="76" gradientUnits="userSpaceOnUse">
           <stop stopColor="#fff" stopOpacity=".9" />

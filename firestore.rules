@@ -410,6 +410,143 @@ service cloud.firestore {
       }
     }
 
+    // --- posts ---------------------------------------------------------------
+
+    // Posts for everyone live in feed/, posts for friends in walls/{author}/posts/. Each has
+    // its photos and videos, and one reaction per person, underneath.
+    function validPost(data, author) {
+      return data.keys().hasOnly(['author', 'text', 'media', 'at', 'reactions', 'flags'])
+        && data.author == author && author == me()
+        && text(data.text, 0, 1000)
+        && data.media is list && data.media.size() <= 6
+        && validItem(data.media, 0) && validItem(data.media, 1) && validItem(data.media, 2)
+        && validItem(data.media, 3) && validItem(data.media, 4) && validItem(data.media, 5)
+        && (data.text.size() > 0 || data.media.size() > 0)
+        && data.at == request.time
+        && data.reactions == {'love': 0, 'laugh': 0, 'angry': 0, 'sad': 0}
+        && data.flags == 0
+        // One post every 20 seconds. The clock is in walls/{author}.
+        && getAfter(path('walls', author)).data.lastAt == request.time;
+    }
+    // One photo or video: its shape, and for videos in how many pieces it is stored.
+    function validItem(media, i) {
+      return media.size() <= i
+        || (media[i].keys().hasOnly(['kind', 'ratio', 'parts'])
+          && media[i].ratio is number && media[i].ratio >= 0.4 && media[i].ratio <= 2.5
+          && ((media[i].kind == 'photo' && media[i].parts == 0)
+            || (media[i].kind in ['mp4', 'webm'] && media[i].parts in [1, 2, 3])));
+    }
+    // "0" to "5" are photos, or the still picture of a video. "thumb" is the small square for
+    // the profile. "0_0", "0_1" and so on are the pieces of a video.
+    function validMedia(name, data) {
+      return (name.matches('[0-5]|thumb') && data.keys().hasOnly(['data'])
+          && text(data.data, 30, name == 'thumb' ? 30000 : 270000)
+          && data.data.matches('data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+'))
+        || (name.matches('[0-5]_[0-2]') && data.keys().hasOnly(['bytes'])
+          && data.bytes is bytes && data.bytes.size() > 0 && data.bytes.size() <= 900000);
+    }
+    // The counters may only change together with my own reaction, and by exactly one.
+    function reacted(mine) {
+      let before = exists(mine) ? get(mine).data.kind : '';
+      let after = existsAfter(mine) ? getAfter(mine).data.kind : '';
+      let was = resource.data.reactions;
+      let now = request.resource.data.reactions;
+      return before != after
+        && now.love == was.love + (after == 'love' ? 1 : 0) - (before == 'love' ? 1 : 0)
+        && now.laugh == was.laugh + (after == 'laugh' ? 1 : 0) - (before == 'laugh' ? 1 : 0)
+        && now.angry == was.angry + (after == 'angry' ? 1 : 0) - (before == 'angry' ? 1 : 0)
+        && now.sad == was.sad + (after == 'sad' ? 1 : 0) - (before == 'sad' ? 1 : 0);
+    }
+    // A flag comes with a report, so one person can add only one.
+    function flagged(id) {
+      let report = path('reports', 'p_' + id + '_' + me());
+      return request.resource.data.flags == resource.data.flags + 1
+        && !exists(report) && existsAfter(report);
+    }
+    function validReaction(data) {
+      return data.keys().hasOnly(['kind', 'at'])
+        && data.kind in ['love', 'laugh', 'angry', 'sad']
+        && data.at == request.time;
+    }
+    // Moderators can take a post down, and have to log it.
+    function removedByStaff(id) {
+      return staff()
+        && !exists(path('audit', 'post_' + id))
+        && getAfter(path('audit', 'post_' + id)).data.by == me();
+    }
+    // Three reports hide a post until a moderator has looked at it.
+    function visible(post) { return post.flags < 3 || post.author == me() || staff(); }
+
+    match /feed/{id} {
+      function post() { return get(path('feed', id)).data; }
+      function postAfter() { return getAfter(path('feed', id)).data; }
+      allow get: if member() && (resource == null || visible(resource.data));
+      allow list: if member() && request.query.limit <= 50;
+      allow create: if member() && validPost(request.resource.data, me());
+      allow update: if member() && !blocked(me(), resource.data.author)
+        && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+              && reacted(/databases/$(database)/documents/feed/$(id)/reactions/$(me())))
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags'])
+              && flagged(id)));
+      allow delete: if (verified() && resource.data.author == me()) || removedByStaff(id);
+
+      match /media/{name} {
+        allow get: if member() && visible(post());
+        allow create: if member() && validMedia(name, request.resource.data)
+          && !exists(path('feed', id)) && postAfter().author == me()
+          && postAfter().media.size() > 0;
+        allow delete: if verified() && !existsAfter(path('feed', id));
+      }
+      match /reactions/{uid} {
+        allow read: if member() && request.query.limit <= 50;
+        allow get: if isMe(uid);
+        allow create, update: if isMe(uid) && member() && validReaction(request.resource.data)
+          && postAfter().reactions != post().reactions;
+        allow delete: if isMe(uid)
+          && (!existsAfter(path('feed', id)) || postAfter().reactions != post().reactions);
+      }
+    }
+
+    match /walls/{author} {
+      allow get, delete: if isMe(author);
+      allow create, update: if isMe(author) && member()
+        && request.resource.data.keys().hasOnly(['lastAt'])
+        && request.resource.data.lastAt == request.time
+        && (resource == null || resource.data.lastAt < request.time - duration.value(20, 's'));
+
+      match /posts/{id} {
+        function place() { return /databases/$(database)/documents/walls/$(author)/posts/$(id); }
+        function close() { return author == me() || friends(me(), author); }
+        allow get: if member() && (close() || staff()) && (resource == null || visible(resource.data));
+        allow list: if member() && close() && request.query.limit <= 50;
+        allow create: if member() && validPost(request.resource.data, author);
+        allow update: if member() && close()
+          && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+                && reacted(/databases/$(database)/documents/walls/$(author)/posts/$(id)/reactions/$(me())))
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags'])
+                && flagged(id)));
+        allow delete: if isMe(author) || removedByStaff(id);
+
+        match /media/{name} {
+          allow get: if member() && (close() || staff()) && visible(get(place()).data);
+          allow create: if member() && validMedia(name, request.resource.data)
+            && !exists(place()) && getAfter(place()).data.author == me()
+            && getAfter(place()).data.media.size() > 0;
+          allow delete: if verified() && !existsAfter(place());
+        }
+        match /reactions/{uid} {
+          allow read: if member() && close() && request.query.limit <= 50;
+          allow get: if isMe(uid);
+          allow create, update: if isMe(uid) && member() && close()
+            && validReaction(request.resource.data)
+            && getAfter(place()).data.reactions != get(place()).data.reactions;
+          allow delete: if isMe(uid)
+            && (!existsAfter(place())
+                || getAfter(place()).data.reactions != get(place()).data.reactions);
+        }
+      }
+    }
+
     // --- safety and moderation -----------------------------------------------
 
     // The ID ties a report to one call or friendship, so nobody can flood the queue.
@@ -422,10 +559,20 @@ service cloud.firestore {
         return data.callId == '' && id == 'f_' + pair(me(), data.against) + '_' + me()
           && exists(path('friendships', pair(me(), data.against)));
       }
+      // A report about a post also raises the flag on that post.
+      function aboutPost(data) {
+        let place = data.post == 'feed' ? path('feed', data.callId)
+          : /databases/$(database)/documents/walls/$(data.against)/posts/$(data.callId);
+        return data.post in ['feed', 'wall']
+          && id == 'p_' + data.callId + '_' + me()
+          && get(place).data.author == data.against
+          && getAfter(place).data.flags == get(place).data.flags + 1
+          && (data.post == 'feed' || friends(me(), data.against));
+      }
       allow read: if staff();
       allow create: if verified()
         && request.resource.data.keys().hasOnly(['from', 'against', 'category', 'details',
-             'callId', 'messages', 'state', 'at', 'assignedTo', 'decision', 'auditId'])
+             'callId', 'messages', 'state', 'at', 'assignedTo', 'decision', 'auditId', 'post'])
         && request.resource.data.from == me() && request.resource.data.against != me()
         && request.resource.data.category in ['harassment', 'nudity', 'hate', 'spam', 'scam',
              'underage', 'impersonation', 'threats', 'other']
@@ -435,7 +582,9 @@ service cloud.firestore {
         && request.resource.data.state == 'open' && request.resource.data.at == request.time
         && request.resource.data.assignedTo == '' && request.resource.data.decision == ''
         && request.resource.data.auditId == ''
-        && (metInCall(request.resource.data) || knownPerson(request.resource.data));
+        && ('post' in request.resource.data
+            ? aboutPost(request.resource.data)
+            : (metInCall(request.resource.data) || knownPerson(request.resource.data)));
       allow update: if staff()
         && request.resource.data.diff(resource.data).affectedKeys()
            .hasOnly(['state', 'assignedTo', 'decision', 'auditId'])
@@ -497,7 +646,7 @@ service cloud.firestore {
         && request.resource.data.by == me()
         && request.resource.data.at == request.time
         && request.resource.data.action in ['suspend', 'ban', 'restore', 'resolve', 'assign',
-             'appeal', 'role']
+             'appeal', 'role', 'remove']
         && text(request.resource.data.target, 1, 128)
         && text(request.resource.data.note, 0, 1000);
     }

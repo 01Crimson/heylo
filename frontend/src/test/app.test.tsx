@@ -162,9 +162,9 @@ test('the sheet closes on Not now, and Replay reopens the introduction', async (
 test('every tab opens its page, and unknown addresses say so', async () => {
   const user = userEvent.setup();
   const router = open('/home');
-  for (const name of ['Friends', 'Messages', 'Profile']) {
+  for (const [name, title] of [['Feed', 'Feed'], ['Friends', 'Friends'], ['Messages', 'Messages'], ['Profile', 'ana_1']] as const) {
     await user.click(await screen.findByRole('link', { name }));
-    expect(await screen.findByRole('heading', { level: 1, name })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeVisible();
     expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
   }
   await router.navigate('/nope');

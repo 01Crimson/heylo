@@ -79,7 +79,7 @@ export function CallScreen() {
   const localVideo = media.camera ? (
     <Video stream={media.stream} muted mirrored={mirrored} label="Your camera" />
   ) : (
-    <div className="grid size-full place-items-center bg-[#1a1e2e] text-white">
+    <div className="grid size-full place-items-center bg-[#0c1426] text-white">
       <CameraOff size={24} aria-label="Your camera is off" />
     </div>
   );
@@ -91,7 +91,7 @@ export function CallScreen() {
         className={cx('transition-[filter] duration-500', hidden && 'scale-110 blur-3xl')}
       />
     ) : (
-      <div className="grid size-full place-items-center bg-[#121624]">
+      <div className="grid size-full place-items-center bg-[#060d1c]">
         {/* The sound keeps playing while their camera is off. */}
         {call.remote && <Video stream={call.remote} label={`${name}’s sound`} className="absolute opacity-0" />}
         <Avatar photo={other?.photo ?? ''} name={name} size={128} />
@@ -114,7 +114,7 @@ export function CallScreen() {
   const moveOn = () => (stranger ? call.next() : call.leave());
 
   return (
-    <div className="over-video absolute inset-0 overflow-clip bg-[#080B14] text-white">
+    <div className="over-video absolute inset-0 overflow-clip bg-[#000207] text-white">
       <div className="absolute inset-0">{swapped ? localVideo : remoteVideo}</div>
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-black/60 to-transparent" />
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/60 to-transparent" />
@@ -287,7 +287,7 @@ function SmallVideo({ children, onTap }: { children: React.ReactNode; onTap: () 
           if (!dragged.current) onTap();
           dragged.current = false;
         }}
-        className="pointer-events-auto relative aspect-[3/4] w-28 touch-none overflow-clip rounded-2xl bg-[#1a1e2e] shadow-[0_10px_30px_rgba(0,0,0,.5)] sideways:w-20 md:w-44"
+        className="pointer-events-auto relative aspect-[3/4] w-28 touch-none overflow-clip rounded-2xl bg-[#0c1426] shadow-[0_10px_30px_rgba(0,0,0,.5)] sideways:w-20 md:w-44"
       >
         {children}
       </motion.button>

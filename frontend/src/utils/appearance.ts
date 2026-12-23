@@ -14,7 +14,7 @@ export interface ResolvedAppearance {
   reduceMotion: boolean;
 }
 
-export const THEME_COLORS = { dark: '#080B14', light: '#F4F6FC' } as const;
+export const THEME_COLORS = { dark: '#000207', light: '#F3F7FE' } as const;
 
 export function resolveAppearance(
   settings: AppearanceSettings,

@@ -7,6 +7,8 @@ export type Role = 'moderator' | 'administrator';
 export interface ReportRow {
   id: string; from: string; against: string; category: string; details: string; callId: string;
   messages: string[]; state: 'open' | 'resolved'; at: number; assignedTo: string; decision: string;
+  /** Set when the report is about a post. Then callId holds the post's ID. */
+  post?: 'feed' | 'wall';
 }
 export interface AuditRow { id: string; by: string; action: string; target: string; note: string; at: number }
 export interface BanRow { uid: string; until: number; permanent: boolean; reason: string }

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { House, MessageCircle, UserRound, UsersRound } from 'lucide-react';
+import { House, MessageCircle, Newspaper, UserRound, UsersRound } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { LensSurface } from '@/components/glass/LensSurface';
 import { useSession } from '@/stores/session';
@@ -10,6 +10,7 @@ import { spring } from '@/utils/motion';
 
 const items = [
   { to: '/home', label: 'Home', icon: House },
+  { to: '/feed', label: 'Feed', icon: Newspaper },
   { to: '/friends', label: 'Friends', icon: UsersRound },
   { to: '/messages', label: 'Messages', icon: MessageCircle },
   { to: '/profile', label: 'Profile', icon: UserRound },
@@ -28,7 +29,7 @@ export function FloatingNav() {
       aria-label="Main"
       className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-b)+0.75rem)] z-40 flex justify-center px-4 md:inset-x-auto md:inset-y-0 md:left-[calc(var(--safe-l)+1.25rem)] md:items-center md:px-0"
     >
-      <LensSurface className="pointer-events-auto w-full max-w-sm rounded-[2rem] md:w-auto">
+      <LensSurface className="bar pointer-events-auto w-full max-w-md rounded-[2rem] md:w-auto">
         <ul className="flex h-[var(--nav-h)] items-stretch p-1 md:h-auto md:flex-col">
           {items.map(({ to, label, icon: Icon }) => (
             <li key={to} className="flex-1">

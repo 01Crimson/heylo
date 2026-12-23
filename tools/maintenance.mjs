@@ -48,4 +48,17 @@ for (const name of ['conversations', 'friendships']) {
   }
   await remove(name, gone);
 }
+// Posts: those of deleted accounts, and reactions left behind under deleted posts.
+// listDocuments also returns places that only have something underneath them.
+const clean = async (posts, author) => {
+  for (const ref of await posts.listDocuments()) {
+    const post = await ref.get();
+    if (!post.exists || !(await exists(author ?? post.data().author))) await remove('posts', [post]);
+  }
+};
+await clean(db.collection('feed'));
+for (const wall of await db.collection('walls').listDocuments()) {
+  await clean(wall.collection('posts'), wall.id);
+  if (!(await exists(wall.id))) await remove('walls', [await wall.get()]);
+}
 console.log('Removed:', JSON.stringify(removed));
