@@ -1,7 +1,7 @@
 import { Settings } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { BrandLogo, BrandMark } from '@/components/brand/BrandMark';
-import { ServerStatus } from '@/components/system/ServerStatus';
+import { ServiceStatus } from '@/components/system/ServiceStatus';
 import { IconButton } from '@/components/ui';
 
 export default function HomePage() {
@@ -21,7 +21,7 @@ export default function HomePage() {
             Phase 5, and video calls in Phase 6.
           </p>
         </section>
-        <ServerStatus />
+        <ServiceStatus />
       </div>
     </>
   );

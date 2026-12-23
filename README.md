@@ -1,86 +1,31 @@
 # Heylo
 
-Random video calls between adults who share interests. React + FastAPI + MySQL + Redis + WebRTC, with Firebase for hosting, Google sign-in and push notifications.
+Random video calls between adults who share interests. The code lives on GitHub and the site runs on Firebase. Nothing has to run on your own computer.
 
-**Status: Phase 1 of 12 (foundation).** There are no accounts, matching or calls yet. Do not make it public until the safety features of Phase 9 work.
+**Status: Phase 1 of 12 (foundation).** There are no accounts, matching or calls yet. Do not invite real users until the safety features of Phase 9 work.
 
-## What you need
+## Put it online
 
-| Tool | Version | Notes |
-| --- | --- | --- |
-| Node.js | 22.22.2+ or 24.15+ | check with `node -v` |
-| Python | 3.11 or newer | check with `py --version` |
-| XAMPP | any recent | only its MySQL (MariaDB) is used |
-| Redis | 6 or newer | Windows has no official build, see below |
+1. **Firebase project.** At <https://console.firebase.google.com> create a project named `heylo`.
+2. **Web app.** Project settings > General > Your apps > `</>`. Tick **Also set up Firebase Hosting**, register, and skip the commands it shows. The site reads its settings by itself, so there is no config to copy.
+3. **Database.** Firestore > Create database, a location near your users (for example `asia-southeast1`), **production mode**.
+4. **Rules.** Firestore > Rules: replace everything with the contents of `firestore.rules`, then Publish.
+5. **Publishing key.** Project settings > Service accounts > Generate new private key. Open the downloaded file in Notepad and copy all of it. In the GitHub repository: Settings > Secrets and variables > Actions > New repository secret, name `FIREBASE_SERVICE_ACCOUNT`, paste, save. Then delete the downloaded file. **Never upload that file or send it to anyone.**
+6. **Publish.** GitHub > Actions > Test and publish > Run workflow. The site appears at `https://YOUR-PROJECT-ID.web.app`.
 
-## Set up on Windows (PowerShell)
+After that, every change on the `main` branch is tested and published automatically.
 
-**1. Create the database.** Start MySQL in the XAMPP Control Panel, open <http://localhost/phpmyadmin> (this page also needs Apache running), choose the **SQL** tab, change the password, and run:
+## Work on it locally (optional)
 
-```sql
-CREATE DATABASE heylo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'heylo'@'localhost' IDENTIFIED BY 'choose-a-password';
-CREATE USER 'heylo'@'127.0.0.1' IDENTIFIED BY 'choose-a-password';
-GRANT ALL PRIVILEGES ON heylo.* TO 'heylo'@'localhost';
-GRANT ALL PRIVILEGES ON heylo.* TO 'heylo'@'127.0.0.1';
-```
-
-**2. Start Redis.** Pick one:
-
-- WSL: `wsl --install`, then inside Ubuntu `sudo apt install redis-server` and `sudo service redis-server start`
-- [Memurai Developer](https://www.memurai.com/), a Redis-compatible Windows service
-- Docker: `docker compose up -d redis`
-
-**3. Create your settings file** in the project folder, then put your password after `MYSQL_PASSWORD=`:
-
-```powershell
-Copy-Item .env.example .env
-notepad .env
-```
-
-**4. Backend** (first terminal):
-
-```powershell
-cd backend
-py -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt
-.venv\Scripts\python -m alembic upgrade head
-.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
-```
-
-**5. Frontend** (second terminal):
+Needs Node.js 22.22.2+ or 24.15+.
 
 ```powershell
 cd frontend
 npm ci
+$env:FIREBASE_SITE="https://YOUR-PROJECT-ID.web.app"
 npm run dev
 ```
 
-Open <http://localhost:5173>. The Home screen shows whether the API, MySQL and Redis are really running, and what to do if one is not.
+`npm run check` runs lint, types, tests and the build. `/design` shows every component in development.
 
-API reference: <http://localhost:8000/api/docs>
-
-## Checks
-
-```powershell
-# in frontend: lint, types, tests, production build
-npm run check
-
-# in backend
-.venv\Scripts\python -m ruff check .
-.venv\Scripts\python -m mypy
-.venv\Scripts\python -m pytest
-```
-
-Backend tests that need a real database and Redis are skipped by default. To run them, create a second database named `heylo_test`, give the `heylo` user access to it, then:
-
-```powershell
-$env:HEYLO_INTEGRATION=1; $env:MYSQL_DATABASE="heylo_test"
-.venv\Scripts\python -m pytest
-Remove-Item Env:HEYLO_INTEGRATION, Env:MYSQL_DATABASE
-```
-
-## More
-
-- [Architecture](docs/ARCHITECTURE.md)
-- [Firebase and other outside services](docs/SERVICES.md)
+More: [Architecture](docs/ARCHITECTURE.md)

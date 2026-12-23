@@ -1,20 +1,12 @@
 .env
 .env.*
-!.env.example
 node_modules/
 dist/
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-coverage/
-.DS_Store
-*.log
 .firebase/
 .firebaserc
-firebase-debug.log
+*-debug.log
+.DS_Store
+# Firebase private keys
 *service-account*.json
 *serviceAccount*.json
 *firebase-adminsdk*.json

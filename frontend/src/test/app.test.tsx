@@ -5,31 +5,24 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { routes } from '@/router';
 import { useAppearance } from '@/stores/appearance';
 import { useOnboarding } from '@/stores/onboarding';
-import { useSystemStatus } from '@/stores/systemStatus';
+import { checkServices } from '@/services/status';
+import { useServiceStatus } from '@/stores/serviceStatus';
+import type { ServiceStatus } from '@/types/status';
+
+vi.mock('@/services/status', () => ({ checkServices: vi.fn() }));
 
 function open(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   return router;
 }
-const readiness = (database: string, redis: string) =>
-  vi.fn(async () =>
-    Response.json(
-      {
-        ready: database === 'up' && redis === 'up',
-        version: '0.1.0',
-        database: { status: database, latency_ms: database === 'down' ? null : 3.2 },
-        redis: { status: redis, latency_ms: redis === 'down' ? null : 0.4 },
-      },
-      { status: database === 'up' && redis === 'up' ? 200 : 503 },
-    ),
-  );
+const report = (status: ServiceStatus) => vi.mocked(checkServices).mockResolvedValue(status);
 
 beforeEach(() => {
   useAppearance.setState(useAppearance.getInitialState());
   useOnboarding.setState({ completed: false });
-  useSystemStatus.setState({ phase: 'checking', readiness: null });
-  vi.stubGlobal('fetch', readiness('up', 'up'));
+  useServiceStatus.setState({ checking: false, status: null });
+  report({ firebase: 'up', database: 'up' });
 });
 
 test('first visit: splash, then all three steps, then home', async () => {
@@ -51,23 +44,22 @@ test('returning visit skips the introduction', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/home'), { timeout: 4000 });
 });
 
-test('home shows what the server reports, and can check again', async () => {
-  vi.stubGlobal('fetch', readiness('needs_migration', 'down'));
+test('home shows what Firebase reports, and can check again', async () => {
+  report({ firebase: 'up', database: 'rules_missing' });
   open('/home');
-  expect(await screen.findByText(/Needs migration/)).toBeVisible();
-  expect(screen.getByText('Not reachable')).toBeVisible();
+  expect(await screen.findByText('Rules missing')).toBeVisible();
 
-  vi.stubGlobal('fetch', readiness('up', 'up'));
+  report({ firebase: 'up', database: 'up' });
   await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
   await waitFor(() => expect(screen.getAllByText('Running')).toHaveLength(3));
 });
 
-test('a server that is off is never shown as running', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+test('a site without Firebase never claims the database is running', async () => {
+  report({ firebase: 'not_set_up', database: 'unknown' });
   open('/home');
-  expect(await screen.findByText('Not reachable')).toBeVisible();
-  expect(screen.getAllByText('Unknown')).toHaveLength(2);
-  expect(screen.queryByText('Running')).toBeNull();
+  expect(await screen.findByText('Not connected')).toBeVisible();
+  expect(screen.getByText('Unknown')).toBeVisible();
+  expect(screen.getAllByText('Running')).toHaveLength(1);
 });
 
 test('appearance settings apply at once and are saved', async () => {
