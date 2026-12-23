@@ -26,6 +26,7 @@ The original plan was FastAPI, MySQL (XAMPP) and Redis. It was replaced so that 
 - **Stories, snaps:** stored in the database with an end time that the rules enforce, and deleted by the maintenance job. Opening a snap deletes it first. A modified app or a screenshot can still keep a copy.
 - **Live videos** (`services/live.ts`): the host's phone sends the video to each viewer through the relay, one connection each. That needs no server, but limits a live video to 6 viewers. The host passes on the chat, so viewers don't learn each other's address either.
 - **Search** looks through `directory`, which holds only names and usernames of people who allow it.
+- **App updates** (`services/update.ts`): every publish also puts the website in one file under `/app/`. The Android app compares version numbers, checks the file's checksum, and restarts into it. If the new version doesn't report within 20 seconds that it started, the phone goes back to the one inside its APK and never tries that version again. `frontend/app-release.json` says which APK a version needs at least.
 - **Phone notifications** (`push/worker.mjs`): the app asks a Cloudflare Worker, which checks the login and looks up in the database that the event really happened before it sends anything. The worker holds a Firebase key, because sending needs one.
 - **Known limits of the free plan:** profile photos are stored small inside the profile, and a banned person can try again with a new email address.
 
