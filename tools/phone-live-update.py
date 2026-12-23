@@ -49,7 +49,7 @@ while time.time() < end and wanted not in running():
 seen = running()
 print("versions that ran:", seen, "wanted:", wanted)
 if wanted not in seen:
-lines = log().splitlines()
+    lines = log().splitlines()
     picked = [l for l in lines if re.search(r"Heylo|heylo|LiveUpdate|Capacitor|chromium|FATAL|lowmem|ActivityManager: (Kill|Proc)", l)]
     print(len(lines), "lines", *[l[:260] for l in picked[-90:]], "--- last lines", *[l[:200] for l in lines[-25:]], sep="\n")
     sys.exit("The app did not update itself.")
@@ -60,6 +60,6 @@ adb("shell", "am", "force-stop", PACKAGE)
 record()
 start()
 time.sleep(40)
-if running() != [wanted]:
+if set(running()) != {wanted}:
     sys.exit(f"After a restart it ran {running()}")
 print(f"ok   updated itself from {seen[0]} to {wanted}, and stayed there")
