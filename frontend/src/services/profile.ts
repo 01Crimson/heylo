@@ -1,4 +1,4 @@
-import type { Gender, PrivateData, Profile, Visibility } from '@/types/user';
+import type { Gender, Privacy, PrivateData, Profile, Visibility } from '@/types/user';
 import { ageOn } from '@/utils/age';
 import { UserError } from './errors';
 import { firebase } from './firebase';
@@ -86,6 +86,13 @@ export async function saveProfile(
   await batch.commit();
 }
 
+export async function savePrivacy(uid: string, privacy: Privacy) {
+  const { deleteDoc, doc, updateDoc } = await sdk();
+  const { db } = await firebase();
+  await updateDoc(doc(db, 'private', uid), { privacy });
+  if (!privacy.online) await deleteDoc(doc(db, 'status', uid));
+}
+
 /** Every signed-in device, this one included, has to log in again. */
 export async function endAllSessions(uid: string) {
   const { doc, serverTimestamp, updateDoc } = await sdk();
@@ -93,9 +100,30 @@ export async function endAllSessions(uid: string) {
   await updateDoc(doc(db, 'private', uid), { sessionsValidFrom: serverTimestamp() });
 }
 
+/**
+ * Removes everything the person owns. Messages they sent and old call records are removed
+ * by the daily maintenance job (tools/maintenance.mjs).
+ */
 export async function deleteAccountData(uid: string, username: string) {
-  const { doc, writeBatch } = await sdk();
+  const { collection, deleteDoc, doc, getDoc, getDocs, query, where, writeBatch } = await sdk();
   const { db } = await firebase();
+  const [friendships, blocks, account] = await Promise.all([
+    getDocs(query(collection(db, 'friendships'), where('people', 'array-contains', uid))),
+    getDocs(collection(db, 'blocks', uid, 'people')),
+    getDoc(doc(db, 'private', uid)),
+  ]);
+  const extras = [
+    ...friendships.docs.map((d) => d.ref),
+    ...blocks.docs.map((d) => d.ref),
+    doc(db, 'preferences', uid),
+    doc(db, 'status', uid),
+    doc(db, 'sessions', uid),
+  ];
+  const presenceId = account.data()?.presenceId;
+  if (presenceId) extras.push(doc(db, 'presence', presenceId));
+  // One by one: a missing document must not stop the others.
+  await Promise.allSettled(extras.map((ref) => deleteDoc(ref)));
+
   const batch = writeBatch(db);
   batch.delete(doc(db, 'usernames', username));
   batch.delete(doc(db, 'profiles', uid));

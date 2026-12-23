@@ -1,0 +1,8 @@
+{
+  "appId": "app.heylo.mobile",
+  "appName": "Heylo",
+  "webDir": "dist",
+  "backgroundColor": "#080B14",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" }
+}

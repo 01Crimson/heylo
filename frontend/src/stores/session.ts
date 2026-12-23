@@ -119,6 +119,7 @@ export const useSession = create<SessionStore>()((set, get) => {
         gender: data.gender,
         interests: data.interests,
         visibility: data.visibility,
+        privacy: { online: true, requests: true, calls: true, receipts: true, ...data.privacy },
       })),
       watch('profiles', 'profile', (data) => data as Profile),
       watch('bans', 'ban', (data) => ({

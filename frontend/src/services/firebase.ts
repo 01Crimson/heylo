@@ -1,6 +1,7 @@
 import type { FirebaseApp, FirebaseOptions } from 'firebase/app';
 import type { Auth } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
+import { isNativeApp } from '@/utils/platform';
 
 interface Clients {
   app: FirebaseApp;
@@ -34,7 +35,8 @@ async function connect(): Promise<Clients> {
       authModule.browserLocalPersistence,
       authModule.browserSessionPersistence,
     ],
-    popupRedirectResolver: authModule.browserPopupRedirectResolver,
+    // Google does not allow its login window inside an app's web view.
+    ...(isNativeApp() ? {} : { popupRedirectResolver: authModule.browserPopupRedirectResolver }),
   });
   const db = storeModule.getFirestore(app);
   if (emulated) {

@@ -1,3 +1,4 @@
+export { AgeRange } from './AgeRange';
 export { Button, IconButton } from './Button';
 export { Chip, ChoiceChip } from './Chip';
 export { ActionRow, LinkRow, ListGroup, SwitchRow, ValueRow } from './List';

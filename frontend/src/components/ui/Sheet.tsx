@@ -61,7 +61,7 @@ function SheetDialog({ onClose, title, children }: Omit<SheetProps, 'open'>) {
           if (info.offset.y > 110 || info.velocity.y > 500) onClose();
         }}
         style={{ '--glass-blur': '34px' } as never}
-        className="glass absolute inset-x-3 bottom-[calc(var(--safe-b)+0.75rem)] mx-auto flex max-h-[85dvh] max-w-md flex-col rounded-[2rem]"
+        className="glass dense absolute inset-x-3 bottom-[calc(var(--safe-b)+0.75rem)] mx-auto flex max-h-[85dvh] max-w-md flex-col rounded-[2rem]"
       >
         <div
           onPointerDown={(event) => drag.start(event)}

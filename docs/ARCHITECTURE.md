@@ -6,21 +6,24 @@ The original plan was FastAPI, MySQL (XAMPP) and Redis. It was replaced so that 
 
 | Original plan | Now |
 | --- | --- |
-| FastAPI accounts, sessions, password hashing | Firebase Authentication (email, Google, verification, password reset). It hashes passwords with its own scrypt, not Argon2id |
+| FastAPI accounts, password hashing | Firebase Authentication. It hashes passwords with its own scrypt, not Argon2id |
 | MySQL tables | Firestore documents, guarded by `firestore.rules` |
-| Redis presence and queues | Realtime Database for presence, Firestore transactions for matching |
-| WebSocket signaling and chat | Firestore / Realtime Database live updates |
-| Trusted server code | Cloud Functions (needs the Blaze plan) |
-| Coturn | a managed TURN service, with temporary credentials issued by a function |
+| Redis queues, locks, presence | `sessions` documents claimed in transactions, `presence` heartbeats |
+| WebSocket signaling | live `calls/{id}/signals` documents |
+| Server jobs | scheduled GitHub Actions running `tools/*.mjs` |
+| Coturn | Cloudflare TURN, with passwords that last 24 hours |
 | nginx, HTTPS | Firebase Hosting |
 
 ## Decisions
 
-- **Call media never touches Firebase.** It goes browser to browser through the TURN relay, so strangers do not see each other's IP address.
-- **Browsers are not trusted.** Matching, bans, age checks and admin roles must run in functions, because anyone can change code in their own browser.
-- **The database is closed by default.** Each phase opens only what it needs in `firestore.rules`, and `frontend/rules-tests` proves it on every push.
-- **No config file.** Hosting serves the project's public settings at `/__/firebase/init.json`.
-- **Search engines are told not to index the site** (`X-Robots-Tag` in `firebase.json`) until launch.
+- **No server means the database rules are the server.** Browsers are not trusted. The rules check age, bans, blocks, both people's required preferences, and that each person is in one stranger call at most. What they cannot check is taste: a modified browser could ignore the compatibility score and pick any person who fits.
+- **Matching** (`services/matching.ts`): each person waits in `sessions/{uid}` and looks for others every few seconds. Whoever finds a fit creates the call and marks both entries in one transaction. The score and weights are in `matching/score.ts`.
+- **Calls** (`webrtc/PeerCall.ts`) always use the relay, so people never learn each other's IP address. Without a valid relay password there are no calls.
+- **Call chat** goes directly between the browsers and is never stored. A report can include the reporter's own copy, only if they agree.
+- **Hidden profile details** are left out of the public documents, not just hidden on screen. Someone who hides their gender or country is only matched with people who have no wish about it.
+- **Online count** uses random IDs, so it can be counted without showing who is online.
+- **Moderation:** every action needs an audit entry in the same write, or the database refuses it. Staff cannot read private messages, birth dates or call signals.
+- **Known limits of the free plan:** no push notifications while Heylo is closed, profile photos are stored small inside the profile, and a banned person can try again with a new email address.
 
 ## Design system
 

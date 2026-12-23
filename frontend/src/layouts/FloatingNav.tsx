@@ -2,6 +2,8 @@ import { motion } from 'framer-motion';
 import { House, MessageCircle, UserRound, UsersRound } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { LensSurface } from '@/components/glass/LensSurface';
+import { useSession } from '@/stores/session';
+import { isUnread, requestsFor, useSocial } from '@/stores/social';
 import { cx } from '@/utils/cx';
 import { tapFeedback } from '@/utils/haptics';
 import { spring } from '@/utils/motion';
@@ -15,6 +17,12 @@ const items = [
 
 /** A bar at the bottom on phones, a rail on the left from tablet size up. */
 export function FloatingNav() {
+  const me = useSession((s) => s.uid);
+  const { friendships, conversations } = useSocial();
+  const badges: Record<string, number> = {
+    '/friends': requestsFor(friendships, me).length,
+    '/messages': conversations.filter((c) => isUnread(c, me)).length,
+  };
   return (
     <nav
       aria-label="Main"
@@ -43,6 +51,12 @@ export function FloatingNav() {
                       transition={spring.snappy}
                       className={cx('relative', isActive ? 'text-ink' : 'text-ink-2')}
                     >
+                      {Boolean(badges[to]) && (
+                        <span className="absolute -top-1 left-3.5 grid min-w-4.5 place-items-center rounded-full bg-[#be123c] px-1 text-[0.6875rem] font-bold text-white">
+                          {badges[to]}
+                          <span className="sr-only"> new</span>
+                        </span>
+                      )}
                       <Icon size={22} strokeWidth={isActive ? 2.4 : 1.9} aria-hidden="true" />
                     </motion.span>
                     <span

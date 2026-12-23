@@ -1,15 +1,20 @@
 import {
+  Bell,
+  CircleHelp,
   Component,
   FileText,
+  Gavel,
   HeartHandshake,
   KeyRound,
+  Lock,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   UserRound,
+  Video,
   Wind,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   ActionRow,
@@ -22,8 +27,10 @@ import {
   ValueRow,
 } from '@/components/ui';
 import { PageHeader } from '@/layouts/PageHeader';
+import { myRole } from '@/services/admin';
 import { useAppearance } from '@/stores/appearance';
 import { useOnboarding } from '@/stores/onboarding';
+import { useSession } from '@/stores/session';
 import type { ThemeChoice } from '@/types/appearance';
 
 const themes: { value: ThemeChoice; label: string }[] = [
@@ -36,6 +43,9 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const { theme, reduceTransparency, reduceMotion, update } = useAppearance();
   const setCompleted = useOnboarding((s) => s.setCompleted);
+  const uid = useSession((s) => s.uid);
+  const [staff, setStaff] = useState(false);
+  useEffect(() => void myRole(uid).then((role) => setStaff(role !== null)).catch(() => {}), [uid]);
   const [replayOpen, setReplayOpen] = useState(false);
 
   return (
@@ -50,6 +60,13 @@ export default function SettingsPage() {
             label="Login and security"
             detail="Email, password, devices, delete account"
           />
+          <LinkRow to="/settings/privacy" icon={Lock} label="Privacy" detail="Online status, requests, blocked people" />
+          {staff && <LinkRow to="/moderation" icon={Gavel} label="Moderation" />}
+        </ListGroup>
+
+        <ListGroup title="App">
+          <LinkRow to="/settings/calls" icon={Video} label="Calls" detail="Camera, microphone, quality" />
+          <LinkRow to="/settings/notifications" icon={Bell} label="Notifications" />
         </ListGroup>
 
         <ListGroup
@@ -81,6 +98,7 @@ export default function SettingsPage() {
         </ListGroup>
 
         <ListGroup title="About Heylo">
+          <LinkRow to="/settings/help" icon={CircleHelp} label="Help" />
           <ActionRow
             icon={RotateCcw}
             label="Replay the introduction"
@@ -97,7 +115,7 @@ export default function SettingsPage() {
           <LinkRow to="/guidelines" icon={HeartHandshake} label="Community guidelines" />
           <LinkRow to="/terms" icon={FileText} label="Terms of service" />
           <LinkRow to="/privacy" icon={ShieldCheck} label="Privacy policy" />
-          <ValueRow label="Version" value="0.3.0" />
+          <ValueRow label="Version" value="0.9.0" />
         </ListGroup>
       </div>
 

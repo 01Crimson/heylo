@@ -22,6 +22,14 @@ export interface Visibility {
   gender: boolean;
 }
 
+export interface Privacy {
+  /** Friends can see when I'm online. */
+  online: boolean;
+  requests: boolean;
+  calls: boolean;
+  receipts: boolean;
+}
+
 export interface PrivateData {
   birthDate: Date;
   sessionsValidFrom: Date;
@@ -30,6 +38,7 @@ export interface PrivateData {
   gender: Gender;
   interests: string[];
   visibility: Visibility;
+  privacy: Privacy;
 }
 
 export interface Ban {

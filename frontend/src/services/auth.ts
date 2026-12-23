@@ -1,9 +1,14 @@
 import type { User } from 'firebase/auth';
+import { isNativeApp } from '@/utils/platform';
 import { errorCode, UserError } from './errors';
 import { firebase } from './firebase';
 
 const sdk = () => import('firebase/auth');
-const home = () => `${window.location.origin}/`;
+/** Where links in emails lead. Inside the phone app that is the website. */
+const home = async () =>
+  isNativeApp()
+    ? `https://${(await firebase()).app.options.projectId}.web.app/`
+    : `${window.location.origin}/`;
 
 async function currentUser(): Promise<User> {
   const user = (await firebase()).auth.currentUser;
@@ -21,7 +26,7 @@ export async function signUp(email: string, password: string) {
   const { createUserWithEmailAndPassword, sendEmailVerification } = await sdk();
   const { auth } = await firebase();
   const { user } = await createUserWithEmailAndPassword(auth, email, password);
-  await sendEmailVerification(user, { url: home() });
+  await sendEmailVerification(user, { url: await home() });
 }
 
 export async function logIn(email: string, password: string, keep: boolean) {
@@ -54,7 +59,7 @@ export async function logOut() {
 export async function sendPasswordReset(email: string) {
   const { sendPasswordResetEmail } = await sdk();
   try {
-    await sendPasswordResetEmail((await firebase()).auth, email, { url: home() });
+    await sendPasswordResetEmail((await firebase()).auth, email, { url: await home() });
   } catch (error) {
     // Never reveal whether an address has an account.
     if (errorCode(error) !== 'auth/user-not-found') throw error;
@@ -63,7 +68,7 @@ export async function sendPasswordReset(email: string) {
 
 export async function resendVerification() {
   const { sendEmailVerification } = await sdk();
-  await sendEmailVerification(await currentUser(), { url: home() });
+  await sendEmailVerification(await currentUser(), { url: await home() });
 }
 
 /** Asks Firebase again whether the link in the email was opened. */
@@ -97,7 +102,7 @@ export async function changePassword(current: string, next: string) {
 export async function changeEmail(password: string, email: string) {
   await confirmIdentity(password);
   const { verifyBeforeUpdateEmail } = await sdk();
-  await verifyBeforeUpdateEmail(await currentUser(), email, { url: home() });
+  await verifyBeforeUpdateEmail(await currentUser(), email, { url: await home() });
 }
 
 export async function deleteLogin() {

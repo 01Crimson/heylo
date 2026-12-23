@@ -1,0 +1,28 @@
+name: Make administrator
+
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: Heylo username
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  make-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: ./.github/actions/firebase-login
+        with:
+          service-account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - run: node tools/make-admin.mjs
+        env:
+          HEYLO_USERNAME: ${{ inputs.username }}

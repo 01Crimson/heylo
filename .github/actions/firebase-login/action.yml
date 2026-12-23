@@ -1,0 +1,19 @@
+name: Firebase login
+description: Puts the Firebase key where Google's tools look for it, for this run only
+inputs:
+  service-account:
+    description: Contents of the FIREBASE_SERVICE_ACCOUNT secret
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SERVICE_ACCOUNT: ${{ inputs.service-account }}
+      run: |
+        file="$RUNNER_TEMP/firebase.json"
+        (umask 077 && printf '%s' "$SERVICE_ACCOUNT" > "$file")
+        echo "GOOGLE_APPLICATION_CREDENTIALS=$file" >> "$GITHUB_ENV"
+        echo "PROJECT_ID=$(jq -er .project_id "$file")" >> "$GITHUB_ENV"
+    - shell: bash
+      run: npm ci --prefix tools

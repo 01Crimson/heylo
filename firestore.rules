@@ -28,6 +28,34 @@ service cloud.firestore {
            <= request.auth.token.auth_time
         && !banned(request.auth.uid);
     }
+    function me() { return request.auth.uid; }
+    function path(name, id) { return /databases/$(database)/documents/$(name)/$(id); }
+
+    // Two people always share one ID, whoever starts.
+    function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+    function friends(a, b) {
+      return exists(path('friendships', pair(a, b)))
+        && get(path('friendships', pair(a, b))).data.state == 'accepted';
+    }
+    function blocked(a, b) {
+      return exists(/databases/$(database)/documents/blocks/$(a)/people/$(b))
+        || exists(/databases/$(database)/documents/blocks/$(b)/people/$(a));
+    }
+    function allows(uid, setting) {
+      return privateOf(uid).get('privacy', {}).get(setting, true);
+    }
+    // Moderators and administrators.
+    function staff() { return member() && exists(path('admins', me())); }
+    function administrator() {
+      return staff() && get(path('admins', me())).data.role == 'administrator';
+    }
+    // Every moderation change must write its own audit entry in the same step.
+    function audited(id, target) {
+      return !exists(path('audit', id))
+        && getAfter(path('audit', id)).data.by == me()
+        && getAfter(path('audit', id)).data.target == target
+        && getAfter(path('audit', id)).data.at == request.time;
+    }
 
     // --- checking values -----------------------------------------------------
 
@@ -50,7 +78,13 @@ service cloud.firestore {
     match /private/{uid} {
       function shape(data) {
         return data.keys().hasOnly(['birthDate', 'termsAcceptedAt', 'createdAt',
-            'sessionsValidFrom', 'country', 'gender', 'interests', 'visibility'])
+            'sessionsValidFrom', 'country', 'gender', 'interests', 'visibility',
+            'privacy', 'presenceId'])
+          && data.get('presenceId', 'xxxxxxxxxxxxxxxxxxxx').matches('[A-Za-z0-9]{20,40}')
+          && data.get('privacy', {}).keys().hasOnly(['online', 'requests', 'calls', 'receipts'])
+          && data.get('privacy', {}).get('online', true) is bool
+          && data.get('privacy', {}).get('requests', true) is bool
+          && data.get('privacy', {}).get('calls', true) is bool
           && data.gender in ['male', 'female', 'non-binary']
           && tags(data.interests, 12)
           && data.country.matches('[A-Z]{2}')
@@ -105,6 +139,7 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/usernames/$(data.username)).data.uid == uid;
       }
       allow get: if isMe(uid) || member();
+      allow list: if staff();
       allow create: if isMe(uid) && !banned(uid) && valid(request.resource.data);
       allow update: if isMe(uid) && member() && valid(request.resource.data);
       allow delete: if isMe(uid)
@@ -123,8 +158,348 @@ service cloud.firestore {
             || getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username != name);
     }
 
+    // --- matching ------------------------------------------------------------
+
+    match /preferences/{uid} {
+      allow get, delete: if isMe(uid);
+      allow create, update: if isMe(uid) && validPreferences(request.resource.data);
+    }
+    function validPreferences(p) {
+      return p.keys().hasOnly(['genders', 'minAge', 'maxAge', 'countries', 'sameCountry',
+          'languages', 'interests', 'personalities', 'purposes', 'mode'])
+        && tags(p.genders, 3)
+        && p.minAge is int && p.maxAge is int
+        && p.minAge >= 18 && p.maxAge >= p.minAge && p.maxAge <= 110
+        && tags(p.countries, 40)
+        && p.sameCountry is bool
+        && tags(p.languages, 12) && tags(p.interests, 12)
+        && tags(p.personalities, 12) && tags(p.purposes, 7)
+        && p.mode in ['random', 'smart', 'strict'];
+    }
+
+    // One document per person, so nobody can wait twice or be in two stranger calls.
+    match /sessions/{uid} {
+      function over(callId) {
+        return !exists(path('calls', callId)) || get(path('calls', callId)).data.state == 'ended';
+      }
+      // What others match against has to be the real profile.
+      function honest(data) {
+        let p = get(path('profiles', uid)).data;
+        return data.keys().hasOnly(['state', 'callId', 'heartbeat', 'joinedAt', 'recent', 'prefs',
+            'age', 'gender', 'country', 'languages', 'interests', 'personalities', 'purposes'])
+          && data.state == 'waiting' && data.callId == ''
+          && data.heartbeat == request.time
+          && data.recent is list && data.recent.size() <= 10
+          && validPreferences(data.prefs)
+          && data.age == p.age && data.gender == p.gender && data.country == p.country
+          && data.languages == p.languages && data.interests == p.interests
+          && data.personalities == p.personalities && data.purposes == p.purposes;
+      }
+      // Being matched: both entries change in the same step that creates the call.
+      function claimed() {
+        return resource.data.state == 'waiting'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'callId'])
+          && request.resource.data.state == 'matched'
+          && resource.data.heartbeat > request.time - duration.value(60, 's')
+          && !exists(path('calls', request.resource.data.callId))
+          && getAfter(path('calls', request.resource.data.callId)).data.participants
+             .hasAll([uid, me()]);
+      }
+      // Matching reads the other entry again at the last moment, to avoid double matches.
+      allow get: if isMe(uid) || member();
+      allow list: if member() && (request.query.limit <= 50 || staff());
+      allow create: if isMe(uid) && member() && honest(request.resource.data)
+        && request.resource.data.joinedAt == request.time;
+      allow update: if member() && (claimed()
+        || (uid == me() && honest(request.resource.data)
+            && ((resource.data.state == 'waiting'
+                 && request.resource.data.joinedAt == resource.data.joinedAt)
+                || (request.resource.data.joinedAt == request.time
+                    && (resource.data.state == 'waiting' || over(resource.data.callId))))));
+      allow delete: if verified()
+        && ((uid == me() && (resource.data.state == 'waiting' || over(resource.data.callId)))
+            || (resource.data.state == 'waiting'
+                && resource.data.heartbeat < request.time - duration.value(120, 's')));
+    }
+
+    // Does the person behind entry b fit what a asked for?
+    function wants(a, b) {
+      return (a.prefs.genders.size() == 0 || b.gender in a.prefs.genders)
+        && b.age >= a.prefs.minAge && b.age <= a.prefs.maxAge
+        && (a.prefs.countries.size() == 0 || b.country in a.prefs.countries)
+        && (a.prefs.mode != 'strict'
+            || ((a.prefs.languages.size() == 0 || b.languages.hasAny(a.prefs.languages))
+                && (a.prefs.interests.size() == 0 || b.interests.hasAny(a.prefs.interests))
+                && (a.prefs.personalities.size() == 0
+                    || b.personalities.hasAny(a.prefs.personalities))
+                && (a.prefs.purposes.size() == 0 || b.purposes.hasAny(a.prefs.purposes))));
+    }
+
+    // --- calls ---------------------------------------------------------------
+
+    match /calls/{callId} {
+      function fresh(data) {
+        return data.keys().hasOnly(['participants', 'caller', 'callee', 'kind', 'state',
+            'createdAt', 'connectedAt', 'endedAt', 'endedBy', 'waited', 'duration'])
+          && data.caller == me() && data.callee is string && data.callee != me()
+          && data.participants == [data.caller, data.callee]
+          && data.createdAt == request.time
+          && data.connectedAt == null && data.endedAt == null && data.endedBy == ''
+          && data.waited is int && data.waited >= 0 && data.waited <= 86400
+          && data.duration == 0;
+      }
+      function matched(data) {
+        let a = get(path('sessions', data.caller)).data;
+        let b = get(path('sessions', data.callee)).data;
+        return data.kind == 'stranger' && data.state == 'connecting'
+          && a.state == 'waiting' && b.state == 'waiting'
+          && wants(a, b) && wants(b, a)
+          && !(data.callee in a.recent) && !(data.caller in b.recent)
+          && getAfter(path('sessions', data.caller)).data.callId == callId
+          && getAfter(path('sessions', data.callee)).data.callId == callId;
+      }
+      function friendly(data) {
+        return data.kind == 'friend' && data.state == 'ringing' && data.waited == 0
+          && friends(data.caller, data.callee)
+          && allows(data.callee, 'calls');
+      }
+      function mine() { return me() in resource.data.participants; }
+
+      allow get: if member() && (resource == null || mine() || staff());
+      allow list: if member() && (resource.data.callee == me() || staff());
+      allow create: if member() && fresh(request.resource.data)
+        && !banned(request.resource.data.callee)
+        && (friendly(request.resource.data)
+            || (matched(request.resource.data)
+                && !blocked(request.resource.data.caller, request.resource.data.callee)));
+      allow update: if verified() && mine() && resource.data.state != 'ended'
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['state', 'connectedAt', 'endedAt', 'endedBy', 'duration'])
+        && ((request.resource.data.state == 'ended'
+              && request.resource.data.connectedAt == resource.data.connectedAt
+              && request.resource.data.endedAt == request.time
+              && request.resource.data.endedBy == me()
+              && request.resource.data.duration is int
+              && request.resource.data.duration >= 0
+              && request.resource.data.duration <= 86400)
+          || (request.resource.data.endedAt == null
+              && request.resource.data.endedBy == ''
+              && request.resource.data.duration == 0
+              && member()
+              && ((resource.data.state == 'ringing' && me() == resource.data.callee
+                    && request.resource.data.state == 'connecting'
+                    && request.resource.data.connectedAt == null)
+                || (resource.data.state == 'connecting'
+                    && request.resource.data.state == 'active'
+                    && request.resource.data.connectedAt == request.time))));
+
+      // Connection details only. Video, audio and call chat never touch the database.
+      match /signals/{signalId} {
+        function call() { return get(path('calls', callId)).data; }
+        allow read: if verified() && me() in call().participants;
+        allow create: if member() && me() in call().participants
+          && call().state in ['connecting', 'active']
+          && request.resource.data.keys().hasOnly(['from', 'data', 'at'])
+          && request.resource.data.from == me()
+          && request.resource.data.at == request.time
+          && text(request.resource.data.data, 2, 30000);
+      }
+    }
+
+    // Short-lived video relay passwords, written by the maintenance job.
+    match /relay/current {
+      allow get: if member();
+    }
+
+    // --- who is around -------------------------------------------------------
+
+    // Anonymous: the ID is a random value only its owner knows, so this can be counted
+    // without showing who is online.
+    match /presence/{id} {
+      allow list: if member();
+      allow create, update: if member()
+        && privateOf(me()).presenceId == id
+        && request.resource.data.keys().hasOnly(['at', 'joined'])
+        && request.resource.data.at == request.time
+        && request.resource.data.joined == privateOf(me()).createdAt;
+      allow delete: if verified() && privateOf(me()).presenceId == id;
+    }
+    // Last seen, for friends, unless the person turned it off.
+    match /status/{uid} {
+      allow get: if member() && friends(me(), uid) && allows(uid, 'online');
+      allow create, update: if isMe(uid) && member()
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+      allow delete: if isMe(uid);
+    }
+
+    // --- friends and messages ------------------------------------------------
+
+    match /blocks/{uid}/people/{other} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if isMe(uid) && other != uid
+        && request.resource.data.keys().hasOnly(['name', 'at'])
+        && text(request.resource.data.name, 1, 30)
+        && request.resource.data.at == request.time;
+    }
+
+    match /friendships/{id} {
+      function involved() { return me() in id.split('_'); }
+      allow get: if verified() && involved();
+      allow list: if verified() && me() in resource.data.people;
+      allow create: if member()
+        && request.resource.data.keys().hasOnly(['people', 'from', 'state', 'at'])
+        && request.resource.data.people.size() == 2
+        && request.resource.data.people[0] < request.resource.data.people[1]
+        && id == request.resource.data.people[0] + '_' + request.resource.data.people[1]
+        && me() in request.resource.data.people
+        && request.resource.data.from == me()
+        && request.resource.data.state == 'pending'
+        && request.resource.data.at == request.time
+        && !blocked(request.resource.data.people[0], request.resource.data.people[1])
+        && allows(request.resource.data.people[0] == me()
+                  ? request.resource.data.people[1] : request.resource.data.people[0], 'requests');
+      allow update: if member() && involved()
+        && resource.data.state == 'pending' && resource.data.from != me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'at'])
+        && request.resource.data.state == 'accepted'
+        && request.resource.data.at == request.time;
+      allow delete: if verified() && involved();
+    }
+
+    match /conversations/{id} {
+      function people() { return id.split('_'); }
+      function onlyMine(field) {
+        return request.resource.data[field].diff(resource.data[field]).affectedKeys().hasOnly([me()]);
+      }
+      function newMessage(data) {
+        return data.lastFrom == me() && data.lastAt == request.time && text(data.lastText, 1, 1000);
+      }
+      allow get: if verified() && me() in people();
+      allow list: if verified() && me() in resource.data.people;
+      allow create: if member() && me() in people()
+        && friends(people()[0], people()[1])
+        && request.resource.data.keys().hasOnly(['people', 'lastText', 'lastFrom', 'lastAt',
+             'read', 'delivered', 'typing', 'cleared', 'muted'])
+        && request.resource.data.people == people()
+        && newMessage(request.resource.data)
+        && request.resource.data.read.size() == 0 && request.resource.data.delivered.size() == 0
+        && request.resource.data.typing.size() == 0 && request.resource.data.cleared.size() == 0
+        && request.resource.data.muted.size() == 0;
+      allow update: if member() && me() in people()
+        && request.resource.data.people == resource.data.people
+        && onlyMine('read') && onlyMine('delivered') && onlyMine('typing')
+        && onlyMine('cleared') && onlyMine('muted')
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['lastText', 'lastFrom', 'lastAt'])
+            || (newMessage(request.resource.data)
+                // Two a second at most from one person.
+                && (resource.data.lastFrom != me()
+                    || resource.data.lastAt < request.time - duration.value(400, 'ms'))
+                && friends(people()[0], people()[1])));
+
+      match /messages/{messageId} {
+        allow read: if verified() && me() in people();
+        allow create: if member() && me() in people()
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.from == me()
+          && request.resource.data.at == request.time
+          && text(request.resource.data.text, 1, 1000)
+          && friends(people()[0], people()[1])
+          && getAfter(path('conversations', id)).data.lastAt == request.time;
+      }
+    }
+
+    // --- safety and moderation -----------------------------------------------
+
+    // The ID ties a report to one call or friendship, so nobody can flood the queue.
+    match /reports/{id} {
+      function metInCall(data) {
+        return id == data.callId + '_' + me()
+          && get(path('calls', data.callId)).data.participants.hasAll([me(), data.against]);
+      }
+      function knownPerson(data) {
+        return data.callId == '' && id == 'f_' + pair(me(), data.against) + '_' + me()
+          && exists(path('friendships', pair(me(), data.against)));
+      }
+      allow read: if staff();
+      allow create: if verified()
+        && request.resource.data.keys().hasOnly(['from', 'against', 'category', 'details',
+             'callId', 'messages', 'state', 'at', 'assignedTo', 'decision', 'auditId'])
+        && request.resource.data.from == me() && request.resource.data.against != me()
+        && request.resource.data.category in ['harassment', 'nudity', 'hate', 'spam', 'scam',
+             'underage', 'impersonation', 'threats', 'other']
+        && text(request.resource.data.details, 0, 1000)
+        && request.resource.data.messages is list && request.resource.data.messages.size() <= 20
+        && request.resource.data.messages.join('').size() <= 8000
+        && request.resource.data.state == 'open' && request.resource.data.at == request.time
+        && request.resource.data.assignedTo == '' && request.resource.data.decision == ''
+        && request.resource.data.auditId == ''
+        && (metInCall(request.resource.data) || knownPerson(request.resource.data));
+      allow update: if staff()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['state', 'assignedTo', 'decision', 'auditId'])
+        && request.resource.data.state in ['open', 'resolved']
+        && text(request.resource.data.decision, 0, 500)
+        && audited(request.resource.data.auditId, resource.data.against);
+    }
+
     match /bans/{uid} {
-      allow get: if isMe(uid);
+      allow get: if isMe(uid) || staff();
+      allow list: if staff();
+      allow create, update: if staff() && uid != me()
+        && request.resource.data.keys().hasOnly(['until', 'permanent', 'reason', 'at', 'auditId'])
+        && request.resource.data.until is timestamp
+        && request.resource.data.permanent is bool
+        && text(request.resource.data.reason, 3, 500)
+        && request.resource.data.at == request.time
+        && audited(request.resource.data.auditId, uid)
+        // Moderators can suspend for up to 30 days. Only administrators can ban for good,
+        // or act against other staff.
+        && (administrator()
+            || (!request.resource.data.permanent
+                && request.resource.data.until <= request.time + duration.value(31, 'd')
+                && !exists(path('admins', uid))));
+    }
+
+    match /appeals/{uid} {
+      allow get: if isMe(uid) || staff();
+      allow list: if staff();
+      allow create: if isMe(uid) && banned(uid)
+        && request.resource.data.keys().hasOnly(['text', 'state', 'answer', 'at', 'auditId'])
+        && text(request.resource.data.text, 10, 2000)
+        && request.resource.data.state == 'open' && request.resource.data.answer == ''
+        && request.resource.data.auditId == '' && request.resource.data.at == request.time;
+      allow update: if staff() && uid != me()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['state', 'answer', 'auditId'])
+        && request.resource.data.state in ['accepted', 'rejected']
+        && text(request.resource.data.answer, 3, 1000)
+        && audited(request.resource.data.auditId, uid);
+    }
+
+    // The first administrator is added by the "Make administrator" job on GitHub.
+    match /admins/{uid} {
+      allow get: if isMe(uid) || staff();
+      allow list: if staff();
+      allow create, update: if administrator() && uid != me()
+        && request.resource.data.keys().hasOnly(['role', 'auditId'])
+        && request.resource.data.role in ['moderator', 'administrator']
+        && audited(request.resource.data.auditId, uid);
+      allow delete: if administrator() && uid != me();
+    }
+
+    // Can be added to and read, never changed or removed.
+    match /audit/{id} {
+      allow read: if staff();
+      allow create: if staff()
+        && request.resource.data.keys().hasOnly(['by', 'action', 'target', 'note', 'at'])
+        && request.resource.data.by == me()
+        && request.resource.data.at == request.time
+        && request.resource.data.action in ['suspend', 'ban', 'restore', 'resolve', 'assign',
+             'appeal', 'role']
+        && text(request.resource.data.target, 1, 128)
+        && text(request.resource.data.note, 0, 1000);
     }
   }
 }

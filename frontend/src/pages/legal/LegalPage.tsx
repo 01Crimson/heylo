@@ -23,9 +23,11 @@ export const privacy: Document = {
   sections: [
     ['What we store', 'Your email address, birth date, country, profile, settings and when you agreed to the terms. If you log in with Google, we get your email address from Google.'],
     ['What others see', 'Your name, username, age, photo, languages and the details you choose to show. Never your birth date, email address or exact location.'],
-    ['Calls', 'Video and audio are not recorded or saved.'],
+    ['Calls', 'Video, audio and call chat go between the two of you through a relay that hides your IP address. They are never recorded or saved. We keep who was in a call, when, and for how long, for 30 days.'],
+    ['Messages', 'Private chats with friends are stored until one of you deletes their account. Our moderators cannot open them.'],
+    ['Reports', 'If someone reports you after a call, they can choose to send us their copy of the last 20 chat messages. We delete reports 180 days after they are resolved.'],
     ['Where it is kept', 'Your information is stored with Google Firebase. The website’s code is published from GitHub, which holds no personal information.'],
-    ['Deleting it', 'Deleting your account removes your profile, private details and login straight away.'],
+    ['Deleting it', 'Deleting your account removes your profile, private details, friends and login straight away. Your messages are removed within a day.'],
   ],
 };
 

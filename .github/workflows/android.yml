@@ -1,0 +1,45 @@
+name: Android app
+
+# Builds a test APK. Download it from the finished run, under Artifacts.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - name: Add the public Firebase settings
+        working-directory: frontend
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          project=$(printf '%s' "$SERVICE_ACCOUNT" | jq -er .project_id)
+          mkdir -p dist/__/firebase
+          curl -fsS "https://$project.web.app/__/firebase/init.json" -o dist/__/firebase/init.json
+          jq -e .apiKey dist/__/firebase/init.json > /dev/null
+      - run: npx cap sync android
+        working-directory: frontend
+      - name: Build
+        working-directory: frontend/android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heylo-test-apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14

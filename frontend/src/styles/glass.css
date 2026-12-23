@@ -55,6 +55,19 @@
     background: var(--line);
   }
 
+  /* Video can be any brightness, so glass on top of it carries its own dark tint. */
+  .over-video .glass {
+    background: rgba(8, 11, 20, 0.6);
+  }
+  .over-video .dense .glass {
+    background: var(--glass-bg);
+  }
+  /* Sheets hold text and forms, so they are denser than other glass. */
+  .glass.dense,
+  .over-video .glass.dense {
+    background: color-mix(in srgb, var(--glass-solid) 84%, transparent);
+  }
+
   .ambient {
     position: fixed;
     inset: 0;
@@ -111,4 +124,57 @@
       inset 0 -8px 16px -10px rgba(34, 211, 238, 0.55),
       0 14px 30px -12px rgba(99, 102, 241, 0.75);
   }
+}
+
+/* The one button that matters most on Home breathes slowly. */
+.glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 0 44px 4px rgba(139, 92, 246, 0.6);
+  animation: breathe 3.8s ease-in-out infinite alternate;
+}
+.glow {
+  position: relative;
+  isolation: isolate;
+}
+@keyframes breathe {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+
+.range input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  background: none;
+  pointer-events: none;
+}
+.range input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: grab;
+}
+.range input::-moz-range-thumb {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: grab;
 }
