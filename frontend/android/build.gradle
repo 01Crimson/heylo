@@ -19,10 +19,10 @@ buildscript {
 apply from: "variables.gradle"
 
 // The self-update plugin expects Kotlin support, which newer Android build tools have built in.
-subprojects {
-    if (name == 'capawesome-capacitor-live-update') {
-        plugins.withId('com.android.library') {
-            apply plugin: 'org.jetbrains.kotlin.android'
+subprojects { child ->
+    if (child.name == 'capawesome-capacitor-live-update') {
+        child.plugins.withId('com.android.library') {
+            child.pluginManager.apply('org.jetbrains.kotlin.android')
         }
     }
 }
