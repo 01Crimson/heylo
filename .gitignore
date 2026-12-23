@@ -12,3 +12,4 @@ dist/
 *firebase-adminsdk*.json
 *.jar
 *.bundle
+!frontend/android/gradle/wrapper/gradle-wrapper.jar
