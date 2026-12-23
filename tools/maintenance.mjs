@@ -1,5 +1,6 @@
 // Keeps the promises in the privacy policy: old records go, and so does whatever a deleted
 // account left behind. Prints totals only, because these logs are public.
+import { FieldValue } from 'firebase-admin/firestore';
 import { ago, db } from './lib.mjs';
 
 const DAY = 24;
@@ -60,5 +61,39 @@ await clean(db.collection('feed'));
 for (const wall of await db.collection('walls').listDocuments()) {
   await clean(wall.collection('posts'), wall.id);
   if (!(await exists(wall.id))) await remove('walls', [await wall.get()]);
+}
+
+// Stories and snaps last a day.
+const now = ago(0);
+for (const [name, list] of [['stories', 'items'], ['snaps', 'inbox']]) {
+  for (const person of await db.collection(name).listDocuments()) {
+    const gone = !(await exists(person.id));
+    const items = person.collection(list);
+    await remove(name, (await (gone ? items : items.where('expiresAt', '<', now)).limit(300).get()).docs);
+  }
+}
+// Live videos that ended without a goodbye, with their connection details.
+for (const host of await db.collection('live').listDocuments()) {
+  const doc = await host.get();
+  if (!doc.exists || doc.data().beat.toMillis() < ago(1).toMillis()) await remove('live', [doc]);
+}
+for (const person of await db.collection('alerts').listDocuments()) {
+  const gone = !(await exists(person.id));
+  const items = person.collection('items');
+  await remove('alerts', (await (gone ? items : items.where('at', '<', ago(30 * DAY))).limit(500).get()).docs);
+}
+for (const person of await db.collection('devices').listDocuments()) {
+  if (!(await exists(person.id))) await remove('devices', [await person.get()]);
+}
+for (const person of await db.collection('directory').listDocuments()) {
+  if (!(await exists(person.id))) await remove('directory', [await person.get()]);
+}
+// Comments by deleted accounts. Reading all of them takes a while, so only once a day.
+if (process.env.EVERYTHING || new Date().getUTCHours() < 6) {
+  for (const comment of (await db.collectionGroup('comments').get()).docs) {
+    if (await exists(comment.data().author)) continue;
+    await remove('comments', [comment]);
+    await comment.ref.parent.parent.update({ comments: FieldValue.increment(-1) }).catch(() => {});
+  }
 }
 console.log('Removed:', JSON.stringify(removed));

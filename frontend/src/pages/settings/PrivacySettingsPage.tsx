@@ -22,6 +22,7 @@ export default function PrivacySettingsPage() {
         <FormError>{error}</FormError>
         <ListGroup>
           <SwitchRow label="Show when I’m online" detail="Only friends can see this" checked={privacy.online} onChange={(online) => change({ online })} />
+          <SwitchRow label="People can find me in search" detail="By name or username" checked={privacy.search} onChange={(search) => change({ search })} />
           <SwitchRow label="Allow friend requests" checked={privacy.requests} onChange={(requests) => change({ requests })} />
           <SwitchRow label="Allow calls from friends" checked={privacy.calls} onChange={(calls) => change({ calls })} />
           <SwitchRow label="Read receipts" detail="If off, you won’t see theirs either" checked={privacy.receipts} onChange={(receipts) => change({ receipts })} />

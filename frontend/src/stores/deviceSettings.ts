@@ -17,6 +17,8 @@ interface DeviceSettings {
   notifyRequests: boolean;
   notifyMessages: boolean;
   notifyCalls: boolean;
+  /** Reactions, comments, snaps and live videos. */
+  notifyActivity: boolean;
   sounds: boolean;
   vibration: boolean;
 }
@@ -40,6 +42,7 @@ export const useDeviceSettings = create<DeviceSettingsStore>()(
       notifyRequests: true,
       notifyMessages: true,
       notifyCalls: true,
+      notifyActivity: true,
       sounds: true,
       vibration: true,
       update: (change) => set(change),

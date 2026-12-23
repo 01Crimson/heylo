@@ -128,7 +128,7 @@ export const useCall = create<CallStore>()((set, get) => {
       caller: call.caller === me,
       maxBitrate: videoProfile(settings).bitrate,
       stream,
-      send: (signal) => void sendSignal(call.id, me, signal).catch(() => {}),
+      send: (signal) => void sendSignal(`calls/${call.id}`, me, signal).catch(() => {}),
       onStream: (remote) => set({ remote: new MediaStream(remote.getTracks()) }),
       onQuality: (quality) => set({ quality }),
       onMessage: receive,
@@ -145,7 +145,7 @@ export const useCall = create<CallStore>()((set, get) => {
         tellMedia();
       },
     });
-    stopWatching.push(watchSignals(call.id, me, (signal) => peer?.receive(signal)));
+    stopWatching.push(watchSignals(`calls/${call.id}`, me, (signal) => peer?.receive(signal)));
   }
 
   /** The call ended without me pressing anything. */
@@ -166,6 +166,7 @@ export const useCall = create<CallStore>()((set, get) => {
     if (message.type === 'media') {
       return set({ remoteCamera: message.cam, remoteMicrophone: message.mic });
     }
+    if (message.type !== 'chat') return;
     // The other browser is not trusted to limit itself.
     if (tooFast(incomingTimes)) return;
     const { chat, chatOpen, unread, kind } = get();

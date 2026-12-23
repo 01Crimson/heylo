@@ -4,6 +4,7 @@ import { ActionRow, Button, ListGroup, Sheet, TextField, ValueRow } from '@/comp
 import { useAction } from '@/hooks/useAction';
 import { PageHeader } from '@/layouts/PageHeader';
 import { changeEmail, changePassword, confirmIdentity, deleteLogin, logOut } from '@/services/auth';
+import { disablePush } from '@/services/push';
 import { deleteAccountData, endAllSessions } from '@/services/profile';
 import { useSession } from '@/stores/session';
 
@@ -90,6 +91,7 @@ export default function AccountPage() {
           danger
           onSubmit={async (values) => {
             await confirmIdentity(values.current ?? '');
+            await disablePush(uid).catch(() => {});
             if (profile) await deleteAccountData(uid, profile.username);
             await deleteLogin();
           }}

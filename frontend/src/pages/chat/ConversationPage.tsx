@@ -1,10 +1,11 @@
-import { ChevronLeft, Ellipsis, MessageCircle, SendHorizontal, Video } from 'lucide-react';
+import { ChevronLeft, Ellipsis, ImagePlus, MessageCircle, SendHorizontal, Video } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { MessageBubble } from '@/components/chat/MessageBubble';
 import { FormError } from '@/components/forms';
 import { Avatar } from '@/components/profile/Avatar';
 import { ReportSheet } from '@/components/safety/ReportSheet';
-import { Button, IconButton, Sheet, StateView } from '@/components/ui';
+import { Button, IconButton, Sheet, Spinner, StateView } from '@/components/ui';
 import { useAction } from '@/hooks/useAction';
 import { useNow } from '@/hooks/useNow';
 import { useProfile } from '@/hooks/useProfile';
@@ -14,6 +15,7 @@ import { useSession } from '@/stores/session';
 import { rememberRead, useSocial } from '@/stores/social';
 import type { Message } from '@/types/social';
 import { shortTime } from '@/utils/dates';
+import { preparePostPhoto } from '@/utils/image';
 
 export default function ConversationPage() {
   const { uid: other = '' } = useParams();
@@ -29,7 +31,7 @@ export default function ConversationPage() {
   const [count, setCount] = useState(40);
   const [text, setText] = useState('');
   const [menu, setMenu] = useState<'more' | 'report' | null>(null);
-  const { pending, error, run } = useAction();
+  const { pending, error, setError, run } = useAction();
   const end = useRef<HTMLDivElement>(null);
   const lastTyping = useRef(0);
   const now = useNow(2000);
@@ -51,6 +53,8 @@ export default function ConversationPage() {
     if (receipts) void mark(me, id, 'read');
   }, [id, lastAt, me, receipts, theirs]);
 
+  const sendPhoto = (file: File) =>
+    void run(async () => sendMessage(me, other, '', await preparePostPhoto(file)));
   const send = () => {
     const value = text.trim();
     if (!value) return;
@@ -69,8 +73,10 @@ export default function ConversationPage() {
     <div className="mx-auto flex h-[calc(100dvh-var(--safe-t)-var(--safe-b)-var(--nav-h)-3.25rem)] max-w-xl flex-col md:h-[calc(100dvh-4.5rem)]">
       <header className="flex items-center gap-3 pb-3">
         <IconButton icon={ChevronLeft} label="Back" onClick={() => void navigate('/messages')} />
-        <Avatar photo={profile?.photo ?? ''} name={name} size={40} />
-        <h1 className="min-w-0 flex-1 truncate text-[1.1875rem] font-bold">{name}</h1>
+        <Link to={`/people/${other}`} aria-label={`See ${name}’s profile`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full">
+          <Avatar photo={profile?.photo ?? ''} name={name} size={38} />
+          <h1 className="min-w-0 truncate text-[1.125rem] font-bold">{name}</h1>
+        </Link>
         {friends && <IconButton icon={Video} label="Video call" onClick={() => void callFriend(other)} />}
         <IconButton icon={Ellipsis} label="More" onClick={() => setMenu('more')} />
       </header>
@@ -86,7 +92,7 @@ export default function ConversationPage() {
         )}
         {messages.map((m, i) => (
           <div key={m.id} className={m.from === me ? 'text-right' : ''}>
-            <p className={`inline-block max-w-[82%] rounded-3xl px-4 py-2.5 text-left break-words whitespace-pre-wrap ${m.from === me ? 'cta' : 'bg-fill'}`}>{m.text}</p>
+            <MessageBubble chat={id} message={m} mine={m.from === me} canReact={friends} name={name} onError={setError} />
             {(m.id === mine?.id || i === messages.length - 1) && (
               <p className="text-note px-2 text-ink-3">
                 {shortTime(m.at)}{m.id === mine?.id && ` · ${state}`}
@@ -101,6 +107,21 @@ export default function ConversationPage() {
       <FormError>{error}</FormError>
       {friends ? (
         <form className="flex items-end gap-2 pt-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <label title="Send a photo" className={`grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-fill text-link has-focus-visible:outline-2 has-focus-visible:outline-[var(--focus)] ${pending ? 'opacity-50' : ''}`}>
+            {pending ? <Spinner /> : <ImagePlus size={20} aria-hidden="true" />}
+            <input
+              type="file"
+              accept="image/*"
+              aria-label="Send a photo"
+              className="sr-only"
+              disabled={pending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) sendPhoto(file);
+              }}
+            />
+          </label>
           <textarea
             aria-label="Message"
             rows={1}
@@ -154,7 +175,7 @@ export default function ConversationPage() {
         uid={other}
         name={name}
         callId=""
-        messages={messages.map((m) => `${m.from === me ? 'Me' : 'Them'}: ${m.text}`)}
+        messages={messages.map((m) => `${m.from === me ? 'Me' : 'Them'}: ${m.photo ? '[photo] ' : ''}${m.text}`)}
         onDone={() => setMenu(null)}
       />
     </div>

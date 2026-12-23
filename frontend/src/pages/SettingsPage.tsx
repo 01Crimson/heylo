@@ -115,7 +115,7 @@ export default function SettingsPage() {
           <LinkRow to="/guidelines" icon={HeartHandshake} label="Community guidelines" />
           <LinkRow to="/terms" icon={FileText} label="Terms of service" />
           <LinkRow to="/privacy" icon={ShieldCheck} label="Privacy policy" />
-          <ValueRow label="Version" value="0.10.0" />
+          <ValueRow label="Version" value="0.11.0" />
         </ListGroup>
       </div>
 

@@ -14,7 +14,7 @@ const variants = {
 };
 const sizes = {
   md: 'min-h-11 px-5 text-[0.9375rem]',
-  lg: 'min-h-14 px-7 text-[1.0625rem]',
+  lg: 'min-h-13 px-6 text-[1.0625rem]',
 };
 
 interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {

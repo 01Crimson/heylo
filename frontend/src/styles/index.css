@@ -26,6 +26,8 @@
 
 @layer base {
   html {
+    /* Everything is sized in rem, so this one line makes the whole app compact. */
+    font-size: 90.625%;
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font-system);
@@ -60,7 +62,7 @@
 }
 
 @utility text-title {
-  font-size: clamp(1.875rem, 1.6rem + 1.4vw, 2.5rem);
+  font-size: clamp(1.5rem, 1.35rem + 0.7vw, 1.875rem);
   line-height: 1.1;
   font-weight: 700;
   letter-spacing: -0.028em;
@@ -79,6 +81,13 @@
 @utility text-note {
   font-size: 0.8125rem;
   line-height: 1.45;
+}
+
+/* Text fields stay at 16px: iPhones zoom the page in on anything smaller. */
+input,
+textarea,
+select {
+  font-size: max(16px, 1rem) !important;
 }
 
 html[data-motion='reduced'] *,

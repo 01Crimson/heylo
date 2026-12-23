@@ -7,7 +7,7 @@ import { IconButton } from '@/components/ui';
 export function PageHeader({ title, back, action }: { title: string; back?: string; action?: ReactNode }) {
   const navigate = useNavigate();
   return (
-    <header className="mb-6 flex min-h-11 items-center gap-3">
+    <header className="mb-4 flex min-h-11 items-center gap-3">
       {back && <IconButton icon={ChevronLeft} label="Back" onClick={() => void navigate(back)} />}
       <h1 className="text-title flex-1">{title}</h1>
       {action}

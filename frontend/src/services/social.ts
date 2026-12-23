@@ -1,6 +1,9 @@
 import type { Conversation, Friendship, Message } from '@/types/social';
 import type { Profile } from '@/types/user';
 import { errorCode, UserError } from './errors';
+import type { PreparedMedia, ReactionKind } from '@/types/post';
+import { attach } from './posts';
+import { push } from './push';
 import { live, store } from './store';
 import { millis, millisMap } from './time';
 
@@ -32,6 +35,48 @@ export async function findByUsername(name: string): Promise<{ uid: string; profi
   return uid && profile ? { uid, profile } : null;
 }
 
+// --- search ----------------------------------------------------------------
+
+export const directoryEntry = (profile: Pick<Profile, 'displayName' | 'username'>) => {
+  const name = profile.displayName.trim().toLowerCase();
+  // Only plain letters: the rules compare this as a pattern.
+  const last = /^[\p{L}\d]+$/u.exec(name.split(/\s+/).slice(1).at(-1) ?? '')?.[0] ?? '';
+  return { name, last, username: profile.username };
+};
+
+/** Keeps my search entry up to date, or removes it when I don't want to be found. */
+export async function updateDirectory(me: string, profile: Profile, findable: boolean) {
+  const key = `heylo-directory-${me}`;
+  const entry = findable ? JSON.stringify(directoryEntry(profile)) : 'hidden';
+  // Written once per change, not every time Heylo opens.
+  if (localStorage.getItem(key) === entry) return;
+  const { deleteDoc, doc, setDoc, db } = await store();
+  const mine = doc(db, 'directory', me);
+  await (findable ? setDoc(mine, directoryEntry(profile)) : deleteDoc(mine));
+  localStorage.setItem(key, entry);
+}
+
+/** People whose first name, last name or username starts with the text. */
+export async function searchPeople(me: string, raw: string): Promise<string[]> {
+  const wanted = raw.trim().replace(/^@/, '').toLowerCase();
+  if (wanted.length < 2) return [];
+  const s = await store();
+  const found = await Promise.all(
+    (['name', 'username', 'last'] as const).map((field) =>
+      s.getDocs(
+        s.query(
+          s.collection(s.db, 'directory'),
+          s.orderBy(field),
+          s.startAt(wanted),
+          s.endAt(`${wanted}\uf8ff`),
+          s.limit(12),
+        ),
+      ),
+    ),
+  );
+  return [...new Set(found.flatMap((f) => f.docs.map((d) => d.id)))].filter((uid) => uid !== me);
+}
+
 // --- friends ---------------------------------------------------------------
 
 export const watchFriendships = (me: string, onChange: (list: Friendship[]) => void) =>
@@ -60,6 +105,7 @@ export async function requestFriend(me: string, other: string) {
     if (errorCode(error) !== 'permission-denied') throw error;
     throw new UserError('You can’t send this person a friend request right now.');
   });
+  void push('friend', other);
 }
 
 export async function acceptFriend(id: string) {
@@ -157,18 +203,25 @@ export const watchMessages = (
       (snapshot) =>
         onChange(
           snapshot.docs
-            .map((d) => ({ id: d.id, from: d.data().from, text: d.data().text, at: millis(d.data().at) }))
+            .map((d) => ({
+              id: d.id,
+              from: d.data().from,
+              text: d.data().text,
+              at: millis(d.data().at),
+              photo: d.data().photo ?? 0,
+              reactions: d.data().reactions ?? {},
+            }))
             .reverse(),
         ),
       () => onChange([]),
     ),
   );
 
-export async function sendMessage(me: string, other: string, text: string) {
+export async function sendMessage(me: string, other: string, text: string, photo?: PreparedMedia, again = true): Promise<void> {
   const s = await store();
   const { db, doc, serverTimestamp } = s;
   const chat = doc(db, 'conversations', pairId(me, other));
-  const last = { lastText: text, lastFrom: me, lastAt: serverTimestamp() };
+  const last = { lastText: text || '📷 Photo', lastFrom: me, lastAt: serverTimestamp() };
   const batch = s.writeBatch(db);
   if ((await s.getDoc(chat)).exists()) batch.update(chat, last);
   else {
@@ -176,10 +229,28 @@ export async function sendMessage(me: string, other: string, text: string) {
       people: [me, other].sort(), ...last, read: {}, delivered: {}, typing: {}, cleared: {}, muted: {},
     });
   }
-  batch.set(doc(s.collection(chat, 'messages')), { from: me, text, at: serverTimestamp() });
-  await batch.commit().catch((error: unknown) => {
+  const message = doc(s.collection(chat, 'messages'));
+  batch.set(message, {
+    from: me, text, at: serverTimestamp(), ...(photo ? { photo: photo.item.ratio } : {}),
+  });
+  if (photo) attach(s, batch, message.path, [photo], false);
+  try {
+    await batch.commit();
+  } catch (error) {
     if (errorCode(error) !== 'permission-denied') throw error;
-    throw new UserError('That message wasn’t sent. You may no longer be friends.');
+    if (!again) throw new UserError('That message wasn’t sent. You may no longer be friends.');
+    // Two messages in the same half second are refused, so wait a moment and try once more.
+    await new Promise((done) => setTimeout(done, 600));
+    return sendMessage(me, other, text, photo, false);
+  }
+  void push('message', other);
+}
+
+/** Sets or removes (null) my reaction to a message. */
+export async function reactToMessage(me: string, chat: string, id: string, kind: ReactionKind | null) {
+  const { deleteField, doc, updateDoc, db } = await store();
+  await updateDoc(doc(db, 'conversations', chat, 'messages', id), {
+    [`reactions.${me}`]: kind ?? deleteField(),
   });
 }
 

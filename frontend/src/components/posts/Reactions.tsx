@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Heart } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PersonRow } from '@/components/profile/PersonRow';
 import { ListGroup, Sheet, Skeleton } from '@/components/ui';
 import { errorMessage } from '@/services/errors';
@@ -10,9 +10,9 @@ import { REACTIONS, type Post, type ReactionKind } from '@/types/post';
 import { tapFeedback } from '@/utils/haptics';
 import { spring } from '@/utils/motion';
 
-const look = (kind: ReactionKind) => REACTIONS.find((r) => r.kind === kind) ?? REACTIONS[0];
+export const look = (kind: ReactionKind) => REACTIONS.find((r) => r.kind === kind) ?? REACTIONS[0];
 
-export function Reactions({ post }: { post: Post }) {
+export function Reactions({ post, children }: { post: Post; children?: ReactNode }) {
   const me = useSession((s) => s.uid);
   const [mine, setMine] = useState<ReactionKind | null>(null);
   const [counts, setCounts] = useState(post.reactions);
@@ -82,10 +82,11 @@ export function Reactions({ post }: { post: Post }) {
             {look(mine).emoji}
           </motion.span>
         ) : (
-          <Heart size={24} aria-hidden="true" />
+          <Heart size={22} className="text-ink-2" aria-hidden="true" />
         )}
         <span className={mine ? 'text-ink' : 'text-ink-2'}>{mine ? look(mine).label : 'React'}</span>
       </button>
+      {children}
 
       {total > 0 && (
         <button type="button" onClick={() => setPeople(true)} aria-label={`${total} ${total === 1 ? 'reaction' : 'reactions'}. See who reacted`} className="ml-auto flex min-h-11 items-center gap-1.5 rounded-full px-2 text-ink-2">

@@ -1,6 +1,9 @@
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase/firestore';
-import { PART_BYTES, type Audience, type Post, type PreparedMedia, type ReactionKind } from '@/types/post';
+import {
+  PART_BYTES, type Audience, type Comment, type MediaItem, type Post, type PreparedMedia, type ReactionKind,
+} from '@/types/post';
 import { errorCode, UserError } from './errors';
+import { push } from './push';
 import { withoutLinks } from './safety';
 import { store, type Store } from './store';
 import { millis } from './time';
@@ -9,8 +12,8 @@ const PAGE = 10;
 /** Posts with this many reports are hidden until a moderator has looked at them. */
 const HIDDEN_AT = 3;
 
-type Place = Pick<Post, 'id' | 'author' | 'audience'>;
-const path = ({ id, author, audience }: Place) =>
+export type Place = Pick<Post, 'id' | 'author' | 'audience'>;
+export const path = ({ id, author, audience }: Place) =>
   audience === 'everyone' ? `feed/${id}` : `walls/${author}/posts/${id}`;
 
 const toPost = (audience: Audience) => (snapshot: DocumentSnapshot): Post =>
@@ -18,6 +21,7 @@ const toPost = (audience: Audience) => (snapshot: DocumentSnapshot): Post =>
     ...snapshot.data(),
     id: snapshot.id,
     audience,
+    comments: snapshot.data()?.comments ?? 0,
     at: millis(snapshot.data({ serverTimestamps: 'estimate' })?.at),
   }) as Post;
 
@@ -91,6 +95,25 @@ export async function timeline(me: string, author: string, friendly: boolean): P
   return posts.filter(shown(me, new Set()));
 }
 
+/** Adds photos and videos to a batch, underneath the document they belong to. */
+export function attach(
+  s: Store,
+  batch: ReturnType<Store['writeBatch']>,
+  place: string,
+  media: PreparedMedia[],
+  withThumb = true,
+) {
+  const file = (name: string) => s.doc(s.db, place, 'media', name);
+  media.forEach(({ still, video }, i) => {
+    batch.set(file(`${i}`), { data: still });
+    for (let part = 0; video && part * PART_BYTES < video.length; part++) {
+      const piece = video.slice(part * PART_BYTES, (part + 1) * PART_BYTES);
+      batch.set(file(`${i}_${part}`), { bytes: s.Bytes.fromUint8Array(piece) });
+    }
+  });
+  if (media[0] && withThumb) batch.set(file('thumb'), { data: media[0].thumb });
+}
+
 export async function createPost(
   me: string,
   audience: Audience,
@@ -108,19 +131,12 @@ export async function createPost(
     media: media.map((m) => m.item),
     reactions: { love: 0, laugh: 0, angry: 0, sad: 0 },
     flags: 0,
+    comments: 0,
   };
   const place = path({ id, author: me, audience });
   const batch = s.writeBatch(s.db);
   batch.set(s.doc(s.db, place), { ...data, at: s.serverTimestamp() });
-  const file = (name: string) => s.doc(s.db, place, 'media', name);
-  media.forEach(({ still, video }, i) => {
-    batch.set(file(`${i}`), { data: still });
-    for (let part = 0; video && part * PART_BYTES < video.length; part++) {
-      const piece = video.slice(part * PART_BYTES, (part + 1) * PART_BYTES);
-      batch.set(file(`${i}_${part}`), { bytes: s.Bytes.fromUint8Array(piece) });
-    }
-  });
-  if (media[0]) batch.set(file('thumb'), { data: media[0].thumb });
+  attach(s, batch, place, media);
   batch.set(s.doc(s.db, 'walls', me), { lastAt: s.serverTimestamp() });
   await batch.commit().catch((error: unknown) => {
     if (errorCode(error) !== 'permission-denied') throw error;
@@ -156,13 +172,13 @@ function remember(key: string, data: string) {
   stillPictures.set(key, Promise.resolve(data));
 }
 
-/** A photo, a video's first picture (by its number), or the small square. Fetched once. */
-export function stillPicture(post: Place, name: number | 'thumb'): Promise<string> {
-  const key = `${path(post)}/${name}`;
+/** A picture stored under any document, fetched once. */
+export function picture(place: string, name: number | 'thumb' = 0): Promise<string> {
+  const key = `${place}/${name}`;
   const known = stillPictures.get(key);
   if (known) return known;
   const loading = store()
-    .then((s) => s.getDoc(s.doc(s.db, path(post), 'media', `${name}`)))
+    .then((s) => s.getDoc(s.doc(s.db, place, 'media', `${name}`)))
     .then((snapshot) => {
       const data: unknown = snapshot.data()?.data;
       if (typeof data !== 'string' || !data.startsWith('data:image/')) throw new Error('No photo');
@@ -177,13 +193,12 @@ export function stillPicture(post: Place, name: number | 'thumb'): Promise<strin
 }
 
 /** Puts the pieces of a video back together. Only fetched when someone presses play. */
-export async function loadVideo(post: Post, index: number): Promise<Blob> {
-  const item = post.media[index];
+export async function videoAt(place: string, index: number, item: MediaItem | undefined): Promise<Blob> {
   if (!item || item.kind === 'photo') throw new Error('Not a video');
   const s = await store();
   const pieces = await Promise.all(
     Array.from({ length: item.parts }, async (_, part) => {
-      const snapshot = await s.getDoc(s.doc(s.db, path(post), 'media', `${index}_${part}`));
+      const snapshot = await s.getDoc(s.doc(s.db, place, 'media', `${index}_${part}`));
       const bytes: unknown = snapshot.data()?.bytes;
       if (!(bytes instanceof s.Bytes)) throw new Error('A piece is missing');
       return bytes.toUint8Array() as Uint8Array<ArrayBuffer>;
@@ -191,6 +206,9 @@ export async function loadVideo(post: Post, index: number): Promise<Blob> {
   );
   return new Blob(pieces, { type: `video/${item.kind}` });
 }
+
+export const stillPicture = (post: Place, name: number | 'thumb') => picture(path(post), name);
+export const loadVideo = (post: Post, index: number) => videoAt(path(post), index, post.media[index]);
 
 // --- reactions -------------------------------------------------------------
 
@@ -215,12 +233,84 @@ export async function react(me: string, post: Post, kind: ReactionKind | null) {
       ...(kind ? { [`reactions.${kind}`]: s.increment(1) } : {}),
     });
   });
+  if (kind) void alertAuthor(me, post, 'react');
 }
 
 export async function whoReacted(post: Post): Promise<{ uid: string; kind: ReactionKind }[]> {
   const s = await store();
   const found = await s.getDocs(s.query(s.collection(s.db, path(post), 'reactions'), s.limit(50)));
   return found.docs.map((d) => ({ uid: d.id, kind: d.data().kind }));
+}
+
+// --- comments --------------------------------------------------------------
+
+/** Tells the author, once per person and post. */
+async function alertAuthor(me: string, post: Post, kind: 'react' | 'comment') {
+  if (post.author === me) return;
+  const s = await store();
+  const id = `${kind}_${post.id}_${me}`;
+  const place = post.audience === 'everyone' ? 'feed' : 'wall';
+  await s
+    .setDoc(s.doc(s.db, 'alerts', post.author, 'items', id), {
+      from: me, kind, post: post.id, place, at: s.serverTimestamp(),
+    })
+    .then(() => push('alert', post.author, id))
+    .catch(() => {});
+}
+
+export async function loadComments(post: Post, count: number): Promise<Comment[]> {
+  const s = await store();
+  const found = await s.getDocs(
+    s.query(s.collection(s.db, path(post), 'comments'), s.orderBy('at', 'desc'), s.limit(count)),
+  );
+  return found.docs
+    .map((d) => ({ id: d.id, author: d.data().author, text: d.data().text, at: millis(d.data().at) }))
+    .reverse();
+}
+
+export async function addComment(me: string, post: Post, rawText: string): Promise<Comment> {
+  const s = await store();
+  const text = (post.audience === 'everyone' ? withoutLinks(rawText) : rawText).trim().slice(0, 500);
+  const target = s.doc(s.db, path(post));
+  const comment = s.doc(s.collection(target, 'comments'));
+  const batch = s.writeBatch(s.db);
+  batch.set(comment, { author: me, text, at: s.serverTimestamp() });
+  batch.update(target, { comments: s.increment(1), lastComment: comment.id });
+  await batch.commit().catch((error: unknown) => {
+    if (errorCode(error) !== 'permission-denied') throw error;
+    throw new UserError('You can’t comment on this post.');
+  });
+  void alertAuthor(me, post, 'comment');
+  return { id: comment.id, author: me, text, at: Date.now() };
+}
+
+export async function deleteComment(me: string, post: Post, comment: Comment, asStaff = false) {
+  const s = await store();
+  const target = s.doc(s.db, path(post));
+  const batch = s.writeBatch(s.db);
+  if (asStaff) {
+    batch.set(s.doc(s.db, 'audit', `post_${comment.id}`), {
+      by: me, action: 'remove', target: comment.author, note: `Comment: ${comment.text}`.slice(0, 300),
+      at: s.serverTimestamp(),
+    });
+  }
+  batch.delete(s.doc(target, 'comments', comment.id));
+  batch.update(target, { comments: s.increment(-1), lastComment: comment.id });
+  await batch.commit();
+}
+
+export async function reportComment(me: string, post: Post, comment: Comment, category: string) {
+  const s = await store();
+  await s
+    .setDoc(s.doc(s.db, 'reports', `c_${comment.id}_${me}`), {
+      from: me, against: comment.author, category, details: '', callId: post.id, messages: [comment.text],
+      state: 'open', at: s.serverTimestamp(), assignedTo: '', decision: '', auditId: '',
+      post: post.audience === 'everyone' ? 'feed' : 'wall', comment: comment.id, owner: post.author,
+    })
+    .catch((error: unknown) => {
+      if (errorCode(error) !== 'permission-denied') throw error;
+      throw new UserError('You already reported this comment.');
+    });
 }
 
 // --- safety ----------------------------------------------------------------
@@ -249,8 +339,8 @@ export async function reportPost(me: string, post: Post, category: string, detai
   });
 }
 
-/** For moderators: the post a report is about, or null when it is gone. */
-export async function reportedPost(place: Place): Promise<Post | null> {
+/** One post, or null when it is gone. */
+export async function findPost(place: Place): Promise<Post | null> {
   const s = await store();
   const snapshot = await s.getDoc(s.doc(s.db, path(place)));
   return snapshot.exists() ? toPost(place.audience)(snapshot) : null;

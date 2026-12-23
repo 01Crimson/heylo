@@ -25,13 +25,14 @@ interface ProfileViewProps {
   friendly: boolean;
   /** Only I can see how many friends I have. */
   friendCount?: number;
+  onFriends?: () => void;
   actions: ReactNode;
   /** Change this to load the posts again. */
   round?: number;
   empty: ReactNode;
 }
 
-export function ProfileView({ uid, profile, friendly, friendCount, actions, round = 0, empty }: ProfileViewProps) {
+export function ProfileView({ uid, profile, friendly, friendCount, onFriends, actions, round = 0, empty }: ProfileViewProps) {
   const me = useSession((s) => s.uid);
   const [tab, setTab] = useState<Tab>('grid');
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -50,9 +51,9 @@ export function ProfileView({ uid, profile, friendly, friendCount, actions, roun
     setPosts((list) => list?.filter((p) => p.id !== gone.id) ?? null);
   };
   const reactions = posts?.reduce((sum, p) => sum + REACTIONS.reduce((n, r) => n + p.reactions[r.kind], 0), 0);
-  const stats = [
+  const stats: { label: string; value: number | string | null | undefined; open?: (() => void) | undefined }[] = [
     { label: 'posts', value: posts && (posts.length >= 50 ? '50+' : posts.length) },
-    ...(friendCount === undefined ? [] : [{ label: friendCount === 1 ? 'friend' : 'friends', value: friendCount }]),
+    ...(friendCount === undefined ? [] : [{ label: friendCount === 1 ? 'friend' : 'friends', value: friendCount, open: onFriends }]),
     { label: 'reactions', value: posts && reactions },
   ];
   const gender = GENDERS.find((g) => g.value === profile.gender)?.label;
@@ -64,14 +65,17 @@ export function ProfileView({ uid, profile, friendly, friendCount, actions, roun
         <div className="flex items-center gap-6 md:gap-10">
           <span className="shrink-0 rounded-full bg-[conic-gradient(from_210deg,#0a4bd0,#2f7dff,#7ddcff,#2f7dff,#0a4bd0)] p-[3px]">
             <span className="block rounded-full bg-bg p-[3px]">
-              <Avatar photo={profile.photo} name={profile.displayName} size={86} />
+              <Avatar photo={profile.photo} name={profile.displayName} size={78} />
             </span>
           </span>
           <dl className="flex flex-1 justify-around text-center">
-            {stats.map(({ label, value }) => (
-              <div key={label} className="flex flex-col-reverse">
+            {stats.map(({ label, value, open: press }) => (
+              <div key={label} className="relative flex flex-col-reverse">
                 <dt className="text-[0.875rem] text-ink-2">{label}</dt>
-                <dd className="text-[1.1875rem] font-bold tabular-nums">{value ?? '–'}</dd>
+                <dd className="text-[1.1875rem] font-bold tabular-nums">
+                  {value ?? '–'}
+                  {press && <button type="button" aria-label="See your friends" onClick={press} className="absolute -inset-x-3 -inset-y-2 rounded-2xl" />}
+                </dd>
               </div>
             ))}
           </dl>
@@ -109,9 +113,9 @@ export function ProfileView({ uid, profile, friendly, friendCount, actions, roun
         ) : posts.length === 0 ? (
           <StateView icon={SquarePen} title="No posts yet">{empty}</StateView>
         ) : tab === 'list' ? (
-          posts.map((post) => <PostCard key={post.id} post={post} onGone={remove} />)
+          posts.map((post) => <PostCard key={post.id} post={post} onGone={remove} wide />)
         ) : (
-          <ul className="-mx-5 mt-1 grid grid-cols-3 gap-0.5 md:mx-0 md:gap-1">
+          <ul className="-mx-4 mt-1 grid grid-cols-3 gap-0.5 md:mx-0 md:gap-1">
             {posts.map((post) => (
               <li key={post.id}>
                 <button type="button" aria-label={post.text ? `Open post: ${post.text.slice(0, 60)}` : 'Open photo'} onClick={() => setOpen(post)} className="relative block aspect-square w-full overflow-clip -outline-offset-2">

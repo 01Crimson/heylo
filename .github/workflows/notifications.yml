@@ -1,0 +1,40 @@
+name: Phone notifications
+
+# Puts the notification service (push/worker.mjs) on Cloudflare. Run it once, and again after changes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID first (see README)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test push/*.test.mjs
+      - uses: ./.github/actions/firebase-login
+        with:
+          service-account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Deploy
+        working-directory: push
+        run: |
+          npx --yes wrangler@4.177.0 deploy | tee "$RUNNER_TEMP/deploy.txt"
+          npx --yes wrangler@4.177.0 secret put FIREBASE_SERVICE_ACCOUNT < "$GOOGLE_APPLICATION_CREDENTIALS"
+          echo "PUSH_URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.txt" | head -1)" >> "$GITHUB_ENV"
+      - run: node tools/push-address.mjs

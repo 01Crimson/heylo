@@ -28,6 +28,8 @@ export interface Privacy {
   requests: boolean;
   calls: boolean;
   receipts: boolean;
+  /** People can find me by name or username. */
+  search: boolean;
 }
 
 export interface PrivateData {

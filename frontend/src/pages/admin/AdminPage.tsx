@@ -11,7 +11,7 @@ import {
   answerAppeal, assignReport, lookUp, myRole, openAppeals, openReports, recentAudit, removeRole, resolveReport,
   restore, setRole, statistics, suspend, type AppealRow, type AuditRow, type Person, type ReportRow, type Role,
 } from '@/services/admin';
-import { removeAsStaff, reportedPost } from '@/services/posts';
+import { deleteComment, findPost, removeAsStaff } from '@/services/posts';
 import { useSession } from '@/stores/session';
 import type { Post } from '@/types/post';
 import { REPORT_CATEGORIES } from '@/types/social';
@@ -135,8 +135,8 @@ function ReportCard({ report: r, me, role, reporters, onDone }: { report: Report
         {reporters > 1 && <Chip className="text-warn!">Reported by {reporters} people</Chip>}
         {r.assignedTo && <Chip>Taken by <Name uid={r.assignedTo} /></Chip>}
       </div>
-      <p className="text-ink-2"><Name uid={r.from} /> reported <strong className="text-ink"><Name uid={r.against} /></strong> on {when(r.at)}{r.post ? ' for a post' : r.callId ? ' after a call' : ''}.</p>
-      {r.post && <ReportedPost report={r} me={me} />}
+      <p className="text-ink-2"><Name uid={r.from} /> reported <strong className="text-ink"><Name uid={r.against} /></strong> on {when(r.at)}{r.comment ? ' for a comment' : r.post ? ' for a post' : r.callId ? ' after a call' : ''}.</p>
+      {r.comment ? <ReportedComment report={r} me={me} /> : r.post && <ReportedPost report={r} me={me} />}
       {r.details && <p className="break-words whitespace-pre-wrap">{r.details}</p>}
       {!r.post && r.messages.length > 0 && (
         <details>
@@ -162,7 +162,7 @@ function ReportedPost({ report: r, me }: { report: ReportRow; me: string }) {
   const { pending, error, run } = useAction();
   const { callId, against, post: place } = r;
   useEffect(() => {
-    void reportedPost({ id: callId, author: against, audience: place === 'feed' ? 'everyone' : 'friends' })
+    void findPost({ id: callId, author: against, audience: place === 'feed' ? 'everyone' : 'friends' })
       .then(setPost)
       .catch(() => setPost(null));
   }, [callId, against, place]);
@@ -180,6 +180,24 @@ function ReportedPost({ report: r, me }: { report: ReportRow; me: string }) {
       )}
       <FormError>{error}</FormError>
       <Button variant="danger" loading={pending} onClick={() => void run(async () => { await removeAsStaff(me, post, categoryName(r.category)); setPost(null); })}>Remove post</Button>
+    </div>
+  );
+}
+
+function ReportedComment({ report: r, me }: { report: ReportRow; me: string }) {
+  const [gone, setGone] = useState(false);
+  const { pending, error, run } = useAction();
+  const text = r.messages[0] ?? '';
+  const remove = async () => {
+    const post = await findPost({ id: r.callId, author: r.owner ?? '', audience: r.post === 'feed' ? 'everyone' : 'friends' });
+    if (post) await deleteComment(me, post, { id: r.comment ?? '', author: r.against, text, at: 0 }, true);
+    setGone(true);
+  };
+  return (
+    <div className="space-y-3 rounded-3xl border border-line p-4">
+      <p className="break-words whitespace-pre-wrap">{text}</p>
+      <FormError>{error}</FormError>
+      {gone ? <p className="text-ink-2">The comment is gone.</p> : <Button variant="danger" loading={pending} onClick={() => void run(remove)}>Remove comment</Button>}
     </div>
   );
 }

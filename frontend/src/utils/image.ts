@@ -74,11 +74,15 @@ export function stills(source: ImageBitmap | HTMLCanvasElement) {
   };
 }
 
+export function preparePicture(source: ImageBitmap | HTMLCanvasElement): PreparedMedia {
+  const { ratio, still, thumb } = stills(source);
+  return { item: { kind: 'photo', ratio, parts: 0 }, still, thumb, video: null };
+}
+
 export async function preparePostPhoto(file: File): Promise<PreparedMedia> {
   const bitmap = await open(file);
   try {
-    const { ratio, still, thumb } = stills(bitmap);
-    return { item: { kind: 'photo', ratio, parts: 0 }, still, thumb, video: null };
+    return preparePicture(bitmap);
   } finally {
     bitmap.close();
   }

@@ -3,7 +3,9 @@ export type Quality = 'good' | 'fair' | 'poor' | 'unknown';
 
 /** Small messages sent straight between the two browsers. Nothing here is stored. */
 export type PeerMessage =
-  | { type: 'chat'; id: string; text: string }
+  | { type: 'chat'; id: string; text: string; name?: string }
+  | { type: 'heart' }
+  | { type: 'viewers'; count: number }
   | { type: 'typing' }
   | { type: 'media'; cam: boolean; mic: boolean };
 
@@ -31,9 +33,12 @@ function parse(data: unknown): PeerMessage | null {
     if (typeof data !== 'string' || data.length > 4000) return null;
     const m = JSON.parse(data) as Record<string, unknown>;
     if (m.type === 'typing') return { type: 'typing' };
+    if (m.type === 'heart') return { type: 'heart' };
+    if (m.type === 'viewers') return { type: 'viewers', count: Number(m.count) || 0 };
     if (m.type === 'media') return { type: 'media', cam: m.cam === true, mic: m.mic === true };
     if (m.type === 'chat' && typeof m.text === 'string' && typeof m.id === 'string') {
-      return { type: 'chat', id: m.id.slice(0, 40), text: m.text.slice(0, 500) };
+      const name = typeof m.name === 'string' ? { name: m.name.slice(0, 40) } : {};
+      return { type: 'chat', id: m.id.slice(0, 40), text: m.text.slice(0, 500), ...name };
     }
   } catch {
     /* not ours */

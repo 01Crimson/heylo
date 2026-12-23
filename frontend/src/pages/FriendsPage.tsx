@@ -1,16 +1,14 @@
-import { Check, MessageCircle, UserPlus, UsersRound, Video, X } from 'lucide-react';
+import { Check, MessageCircle, Search, UserPlus, UsersRound, Video, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Form, FormError } from '@/components/forms';
 import { PersonRow } from '@/components/profile/PersonRow';
-import { ProfileCard } from '@/components/profile/ProfileCard';
 import { Button, IconButton, ListGroup, SegmentedControl, Sheet, Skeleton, StateView, TextField } from '@/components/ui';
 import { useAction } from '@/hooks/useAction';
-import { useProfile } from '@/hooks/useProfile';
 import { PageHeader } from '@/layouts/PageHeader';
 import { UserError } from '@/services/errors';
 import { isOnline } from '@/services/presence';
-import { acceptFriend, block, findByUsername, getProfile, lastSeen, removeFriend, requestFriend } from '@/services/social';
+import { acceptFriend, findByUsername, getProfile, lastSeen, removeFriend, requestFriend } from '@/services/social';
 import { useCall } from '@/stores/call';
 import { useSession } from '@/stores/session';
 import { requestsFor, useSocial } from '@/stores/social';
@@ -73,7 +71,6 @@ export default function FriendsPage() {
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
-  const [open, setOpen] = useState<Friendship | null>(null);
   const { error, run } = useAction();
 
   const friends = friendships.filter((f) => f.state === 'accepted');
@@ -85,7 +82,7 @@ export default function FriendsPage() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <PageHeader title="Friends" action={<IconButton icon={UserPlus} label="Add a friend" onClick={() => setAdding(true)} />} />
+      <PageHeader title="Friends" action={<><IconButton icon={Search} label="Search people" onClick={() => void navigate('/search')} /><IconButton icon={UserPlus} label="Add a friend" onClick={() => setAdding(true)} /></>} />
       <SegmentedControl
         label="Show"
         value={tab}
@@ -105,7 +102,7 @@ export default function FriendsPage() {
             {received.length > 0 && (
               <ListGroup title="Waiting for you">
                 {received.map((f) => (
-                  <PersonRow key={f.id} uid={f.other}>
+                  <PersonRow key={f.id} uid={f.other} onOpen={() => void navigate(`/people/${f.other}`)}>
                     <IconButton icon={X} label="Decline" onClick={() => void run(() => removeFriend(f.id))} />
                     <IconButton icon={Check} label="Accept" className="cta" onClick={() => void run(() => acceptFriend(f.id))} />
                   </PersonRow>
@@ -115,7 +112,7 @@ export default function FriendsPage() {
             {sent.length > 0 && (
               <ListGroup title="Sent">
                 {sent.map((f) => (
-                  <PersonRow key={f.id} uid={f.other}>
+                  <PersonRow key={f.id} uid={f.other} onOpen={() => void navigate(`/people/${f.other}`)}>
                     <Button onClick={() => void run(() => removeFriend(f.id))}>Cancel</Button>
                   </PersonRow>
                 ))}
@@ -133,7 +130,7 @@ export default function FriendsPage() {
             {shown.length > 0 ? (
               <ListGroup>
                 {shown.map((f) => (
-                  <PersonRow key={f.id} uid={f.other} online={isOnline(seen[f.other])} onOpen={() => setOpen(f)}>
+                  <PersonRow key={f.id} uid={f.other} online={isOnline(seen[f.other])} onOpen={() => void navigate(`/people/${f.other}`)}>
                     <IconButton icon={MessageCircle} label="Message" onClick={() => void navigate(`/messages/${f.other}`)} />
                     <IconButton icon={Video} label="Video call" onClick={() => void callFriend(f.other)} />
                   </PersonRow>
@@ -143,9 +140,9 @@ export default function FriendsPage() {
               <StateView
                 icon={UsersRound}
                 title={query ? 'No one by that name' : tab === 'online' && friends.length > 0 ? 'No friends online' : 'No friends yet'}
-                action={friends.length === 0 && <Button onClick={() => setAdding(true)}>Add by username</Button>}
+                action={friends.length === 0 && <Button onClick={() => void navigate('/search')}>Find people</Button>}
               >
-                {friends.length === 0 ? 'Add people you enjoy talking to during a call, or by their username.' : 'Check again in a while.'}
+                {friends.length === 0 ? 'Add people you enjoy talking to during a call, or search for someone you know.' : 'Check again in a while.'}
               </StateView>
             )}
           </>
@@ -153,9 +150,6 @@ export default function FriendsPage() {
       </div>
       <Sheet open={adding} onClose={() => setAdding(false)} title="Add a friend">
         <AddFriend onDone={() => { setAdding(false); setTab('requests'); }} />
-      </Sheet>
-      <Sheet open={open !== null} onClose={() => setOpen(null)} title="Friend">
-        {open && <FriendDetails friendship={open} onClose={() => setOpen(null)} />}
       </Sheet>
     </div>
   );
@@ -185,24 +179,5 @@ function AddFriend({ onDone }: { onDone: () => void }) {
         Send request
       </Button>
     </Form>
-  );
-}
-
-function FriendDetails({ friendship, onClose }: { friendship: Friendship; onClose: () => void }) {
-  const me = useSession((s) => s.uid);
-  const profile = useProfile(friendship.other);
-  const { pending, error, run } = useAction();
-  const act = (action: () => Promise<unknown>) => void run(async () => { await action(); onClose(); });
-  return (
-    <div className="space-y-4">
-      {profile ? <ProfileCard profile={profile} /> : profile === null ? <p>This account was deleted.</p> : <Skeleton className="h-40 rounded-3xl!" />}
-      <FormError>{error}</FormError>
-      <Button block size="lg" variant="danger" loading={pending} onClick={() => act(() => removeFriend(friendship.id))}>
-        Remove friend
-      </Button>
-      <Button block size="lg" variant="danger" loading={pending} onClick={() => act(() => block(me, friendship.other, profile?.displayName ?? 'Someone'))}>
-        Block
-      </Button>
-    </div>
   );
 }

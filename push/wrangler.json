@@ -1,0 +1,9 @@
+{
+  "name": "heylo-push",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {
+    "ORIGINS": "https://heyloapp.web.app,https://heylo-4f34f.web.app,https://localhost,capacitor://localhost"
+  }
+}

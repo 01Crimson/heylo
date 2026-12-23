@@ -106,16 +106,24 @@ export async function endAllSessions(uid: string) {
  * by the daily maintenance job (tools/maintenance.mjs).
  */
 export async function deleteAccountData(uid: string, username: string) {
-  const { collection, deleteDoc, doc, getDoc, getDocs, query, where, writeBatch } = await sdk();
+  const { collection, deleteDoc, doc, getDoc, getDocs, limit, query, where, writeBatch } = await sdk();
   const { db } = await firebase();
-  const [friendships, blocks, account] = await Promise.all([
+  const [friendships, blocks, account, stories, snaps, alerts] = await Promise.all([
     getDocs(query(collection(db, 'friendships'), where('people', 'array-contains', uid))),
     getDocs(collection(db, 'blocks', uid, 'people')),
     getDoc(doc(db, 'private', uid)),
+    getDocs(query(collection(db, 'stories', uid, 'items'), limit(30))),
+    getDocs(query(collection(db, 'snaps', uid, 'inbox'), limit(30))),
+    getDocs(query(collection(db, 'alerts', uid, 'items'), limit(200))),
   ]);
   const extras = [
     ...friendships.docs.map((d) => d.ref),
     ...blocks.docs.map((d) => d.ref),
+    ...stories.docs.map((d) => d.ref),
+    ...snaps.docs.map((d) => d.ref),
+    ...alerts.docs.map((d) => d.ref),
+    doc(db, 'directory', uid),
+    doc(db, 'live', uid),
     doc(db, 'preferences', uid),
     doc(db, 'status', uid),
     doc(db, 'sessions', uid),

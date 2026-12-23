@@ -1,4 +1,5 @@
 import { UserError } from './errors';
+import { push } from './push';
 import { live, store } from './store';
 import { millis } from './time';
 
@@ -49,18 +50,18 @@ export async function getCall(id: string): Promise<CallInfo | null> {
   return data ? toCall(id, data) : null;
 }
 
-export async function sendSignal(callId: string, from: string, signal: object) {
+export async function sendSignal(place: string, from: string, signal: object) {
   const { addDoc, collection, serverTimestamp, db } = await store();
-  await addDoc(collection(db, 'calls', callId, 'signals'), {
+  await addDoc(collection(db, place, 'signals'), {
     from,
     data: JSON.stringify(signal),
     at: serverTimestamp(),
   });
 }
 
-export const watchSignals = (callId: string, me: string, onSignal: (signal: unknown) => void) =>
+export const watchSignals = (place: string, me: string, onSignal: (signal: unknown) => void) =>
   live(({ collection, onSnapshot, orderBy, query, db }) =>
-    onSnapshot(query(collection(db, 'calls', callId, 'signals'), orderBy('at')), (snapshot) => {
+    onSnapshot(query(collection(db, place, 'signals'), orderBy('at')), (snapshot) => {
       for (const change of snapshot.docChanges()) {
         const { from, data } = change.doc.data();
         if (change.type !== 'added' || from === me) continue;
@@ -91,6 +92,7 @@ export async function ringFriend(me: string, friend: string): Promise<string> {
   }).catch(() => {
     throw new UserError('This friend can’t get calls right now.');
   });
+  void push('call', friend, call.id);
   return call.id;
 }
 

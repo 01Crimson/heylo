@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { SelectField, TagPicker } from '@/components/forms';
 import { SegmentedControl, TextField } from '@/components/ui';
 import { COUNTRIES, GENDERS, INTERESTS, LANGUAGES, PERSONALITIES, PURPOSES, STYLES } from '@/data/options';
@@ -23,13 +24,14 @@ export const isComplete = (draft: DraftForm): draft is ProfileDraft =>
   draft.country !== '' &&
   draft.languages.length > 0;
 
-export function IdentityFields({ draft, change }: FieldsProps) {
+export function IdentityFields({ draft, change, onPicture }: FieldsProps & Pick<ComponentProps<typeof PhotoPicker>, 'onPicture'>) {
   return (
     <>
       <PhotoPicker
         photo={draft.photo}
         name={draft.displayName}
         onChange={(photo) => change({ photo })}
+        {...(onPicture ? { onPicture } : {})}
       />
       <TextField
         label="Display name"

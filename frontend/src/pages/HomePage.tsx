@@ -1,8 +1,9 @@
-import { Bell, Camera, CameraOff, Mic, MicOff, SlidersHorizontal, SwitchCamera, Video as VideoIcon, type LucideIcon } from 'lucide-react';
+import { Camera, CameraOff, Mic, MicOff, SlidersHorizontal, SwitchCamera, Video as VideoIcon, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { BrandLogo } from '@/components/brand/BrandMark';
 import { Video } from '@/components/call/Video';
+import { Bell } from '@/components/profile/Bell';
 import { Avatar } from '@/components/profile/Avatar';
 import { Button, Chip, Spinner } from '@/components/ui';
 import { describe } from '@/matching/describe';
@@ -12,7 +13,6 @@ import { useCall } from '@/stores/call';
 import { useDeviceSettings } from '@/stores/deviceSettings';
 import { useMedia, type MediaProblem } from '@/stores/media';
 import { useSession } from '@/stores/session';
-import { isUnread, requestsFor, useSocial } from '@/stores/social';
 import type { Preferences } from '@/types/social';
 
 const problems: Record<Exclude<MediaProblem, ''>, string> = {
@@ -30,9 +30,6 @@ export default function HomePage() {
   const startSearch = useCall((s) => s.startSearch);
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [online, setOnline] = useState<number | null>(null);
-  const alerts = useSocial(
-    (s) => requestsFor(s.friendships, uid).length + s.conversations.filter((c) => isUnread(c, uid)).length,
-  );
 
   useEffect(() => {
     let current = true;
@@ -61,18 +58,7 @@ export default function HomePage() {
             {online !== null && `${Math.max(1, online).toLocaleString()} online now`}
           </span>
         </span>
-        <Link
-          to="/notifications"
-          aria-label={alerts > 0 ? `Notifications, ${alerts} new` : 'Notifications'}
-          className="glass relative grid size-11 place-items-center rounded-full"
-        >
-          <Bell size={20} aria-hidden="true" />
-          {alerts > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 grid min-w-5 place-items-center rounded-full bg-[#be123c] px-1 text-[0.6875rem] font-bold text-white">
-              {alerts}
-            </span>
-          )}
-        </Link>
+        <Bell />
         <Link to="/profile" aria-label="Your profile" className="rounded-full">
           <Avatar photo={profile?.photo ?? ''} name={profile?.displayName ?? ''} size={44} />
         </Link>

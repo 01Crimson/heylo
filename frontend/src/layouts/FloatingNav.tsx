@@ -27,7 +27,7 @@ export function FloatingNav() {
   return (
     <nav
       aria-label="Main"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-b)+0.75rem)] z-40 flex justify-center px-4 md:inset-x-auto md:inset-y-0 md:left-[calc(var(--safe-l)+1.25rem)] md:items-center md:px-0"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-b)+0.5rem)] z-40 flex justify-center px-4 md:inset-x-auto md:inset-y-0 md:left-[calc(var(--safe-l)+1.25rem)] md:items-center md:px-0"
     >
       <LensSurface className="bar pointer-events-auto w-full max-w-md rounded-[2rem] md:w-auto">
         <ul className="flex h-[var(--nav-h)] items-stretch p-1 md:h-auto md:flex-col">

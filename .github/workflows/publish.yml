@@ -31,6 +31,7 @@ jobs:
       - name: Lint, types, tests and build
         run: npm run check
         working-directory: frontend
+      - run: node --test push/*.test.mjs
       - name: Publish the rules and the website
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:

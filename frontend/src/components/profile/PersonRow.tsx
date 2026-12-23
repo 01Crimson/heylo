@@ -10,7 +10,7 @@ export function PersonRow({ uid, online, detail, children, onOpen }: { uid: stri
   const text = (
     <>
       <span className="relative shrink-0">
-        <Avatar photo={profile?.photo ?? ''} name={name ?? ''} size={48} />
+        <Avatar photo={profile?.photo ?? ''} name={name ?? ''} size={44} />
         {online && <span role="img" aria-label="Online" className="absolute right-0 bottom-0 size-3.5 rounded-full border-2 border-bg bg-[#10b981]" />}
       </span>
       <span className="min-w-0 flex-1">
@@ -20,7 +20,7 @@ export function PersonRow({ uid, online, detail, children, onOpen }: { uid: stri
     </>
   );
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5">
+    <div className="flex items-center gap-2 px-3.5 py-2">
       {onOpen ? (
         <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl text-left">
           {text}

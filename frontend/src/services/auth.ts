@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import { isNativeApp } from '@/utils/platform';
 import { errorCode, UserError } from './errors';
 import { firebase } from './firebase';
+import { disablePush } from './push';
 
 const sdk = () => import('firebase/auth');
 /** Where links in emails lead. Inside the phone app that is the website. */
@@ -74,7 +75,9 @@ export async function logInWithGoogle(keep: boolean): Promise<boolean> {
 }
 
 export async function logOut() {
-  await (await firebase()).auth.signOut();
+  const { auth } = await firebase();
+  if (auth.currentUser) await disablePush(auth.currentUser.uid).catch(() => {});
+  await auth.signOut();
 }
 
 export async function sendPasswordReset(email: string) {

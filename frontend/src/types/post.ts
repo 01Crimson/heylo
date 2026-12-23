@@ -25,6 +25,31 @@ export interface Post {
   at: number;
   reactions: Record<ReactionKind, number>;
   flags: number;
+  comments: number;
+}
+
+export interface Comment {
+  id: string;
+  author: string;
+  text: string;
+  at: number;
+}
+
+export interface Story {
+  id: string;
+  author: string;
+  at: number;
+  expiresAt: number;
+  text: string;
+  item: MediaItem;
+}
+
+export interface Snap {
+  id: string;
+  from: string;
+  at: number;
+  text: string;
+  ratio: number;
 }
 
 /** A photo or video that is ready to be posted. */

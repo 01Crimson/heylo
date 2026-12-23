@@ -81,10 +81,11 @@ service cloud.firestore {
             'sessionsValidFrom', 'country', 'gender', 'interests', 'visibility',
             'privacy', 'presenceId'])
           && data.get('presenceId', 'xxxxxxxxxxxxxxxxxxxx').matches('[A-Za-z0-9]{20,40}')
-          && data.get('privacy', {}).keys().hasOnly(['online', 'requests', 'calls', 'receipts'])
+          && data.get('privacy', {}).keys().hasOnly(['online', 'requests', 'calls', 'receipts', 'search'])
           && data.get('privacy', {}).get('online', true) is bool
           && data.get('privacy', {}).get('requests', true) is bool
           && data.get('privacy', {}).get('calls', true) is bool
+          && data.get('privacy', {}).get('search', true) is bool
           && data.gender in ['male', 'female', 'non-binary']
           && tags(data.interests, 12)
           && data.country.matches('[A-Z]{2}')
@@ -144,6 +145,19 @@ service cloud.firestore {
       allow update: if isMe(uid) && member() && valid(request.resource.data);
       allow delete: if isMe(uid)
         && !existsAfter(/databases/$(database)/documents/private/$(uid));
+    }
+
+    // What search looks through. People who don't want to be found simply have no entry.
+    match /directory/{uid} {
+      allow list: if member() && request.query.limit <= 15;
+      allow create, update: if isMe(uid) && member() && allows(uid, 'search')
+        && request.resource.data.keys().hasOnly(['name', 'last', 'username'])
+        && request.resource.data.name
+           == getAfter(path('profiles', uid)).data.displayName.lower()
+        && text(request.resource.data.last, 0, 30)
+        && request.resource.data.name.matches('.*' + request.resource.data.last)
+        && request.resource.data.username == getAfter(path('profiles', uid)).data.username;
+      allow delete: if isMe(uid);
     }
 
     match /usernames/{name} {
@@ -399,14 +413,36 @@ service cloud.firestore {
                 && friends(people()[0], people()[1])));
 
       match /messages/{messageId} {
+        function chat() { return path('conversations', id); }
         allow read: if verified() && me() in people();
         allow create: if member() && me() in people()
-          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'photo'])
           && request.resource.data.from == me()
           && request.resource.data.at == request.time
-          && text(request.resource.data.text, 1, 1000)
+          && text(request.resource.data.text, 0, 1000)
+          // The shape of the picture, if there is one.
+          && (('photo' in request.resource.data
+                && request.resource.data.photo is number
+                && request.resource.data.photo >= 0.4 && request.resource.data.photo <= 2.5)
+              || (!('photo' in request.resource.data) && request.resource.data.text.size() > 0))
           && friends(people()[0], people()[1])
-          && getAfter(path('conversations', id)).data.lastAt == request.time;
+          && getAfter(chat()).data.lastAt == request.time;
+        // Only my own reaction to a message.
+        allow update: if member() && me() in people()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && request.resource.data.reactions.diff(resource.data.get('reactions', {}))
+             .affectedKeys().hasOnly([me()])
+          && request.resource.data.reactions.get(me(), 'love') in ['love', 'laugh', 'angry', 'sad'];
+
+        match /media/{name} {
+          allow get: if verified() && me() in people();
+          allow create: if member() && name == '0' && validMedia(name, request.resource.data)
+            && !exists(/databases/$(database)/documents/conversations/$(id)/messages/$(messageId))
+            && getAfter(/databases/$(database)/documents/conversations/$(id)/messages/$(messageId))
+               .data.from == me()
+            && 'photo' in getAfter(
+               /databases/$(database)/documents/conversations/$(id)/messages/$(messageId)).data;
+        }
       }
     }
 
@@ -415,7 +451,8 @@ service cloud.firestore {
     // Posts for everyone live in feed/, posts for friends in walls/{author}/posts/. Each has
     // its photos and videos, and one reaction per person, underneath.
     function validPost(data, author) {
-      return data.keys().hasOnly(['author', 'text', 'media', 'at', 'reactions', 'flags'])
+      return data.keys().hasOnly(['author', 'text', 'media', 'at', 'reactions', 'flags', 'comments'])
+        && data.get('comments', 0) == 0
         && data.author == author && author == me()
         && text(data.text, 0, 1000)
         && data.media is list && data.media.size() <= 6
@@ -463,6 +500,17 @@ service cloud.firestore {
       return request.resource.data.flags == resource.data.flags + 1
         && !exists(report) && existsAfter(report);
     }
+    // The number of comments moves only together with a real comment.
+    function validComment(data) {
+      return data.keys().hasOnly(['author', 'text', 'at'])
+        && data.author == me() && data.at == request.time && text(data.text, 1, 500);
+    }
+    function oneMore() {
+      return request.resource.data.comments == resource.data.get('comments', 0) + 1;
+    }
+    function oneLess() {
+      return request.resource.data.comments == resource.data.get('comments', 0) - 1;
+    }
     function validReaction(data) {
       return data.keys().hasOnly(['kind', 'at'])
         && data.kind in ['love', 'laugh', 'angry', 'sad']
@@ -487,8 +535,24 @@ service cloud.firestore {
         && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
               && reacted(/databases/$(database)/documents/feed/$(id)/reactions/$(me())))
             || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags'])
-              && flagged(id)));
+              && flagged(id))
+            || (request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['comments', 'lastComment'])
+              && ((oneMore() && !exists(/databases/$(database)/documents/feed/$(id)/comments/$(request.resource.data.lastComment))
+                    && existsAfter(/databases/$(database)/documents/feed/$(id)/comments/$(request.resource.data.lastComment)))
+                || (oneLess() && exists(/databases/$(database)/documents/feed/$(id)/comments/$(request.resource.data.lastComment))
+                    && !existsAfter(/databases/$(database)/documents/feed/$(id)/comments/$(request.resource.data.lastComment))))));
       allow delete: if (verified() && resource.data.author == me()) || removedByStaff(id);
+
+      match /comments/{comment} {
+        allow read: if member() && request.query.limit <= 50;
+        allow create: if member() && validComment(request.resource.data)
+          && getAfter(path('feed', id)).data.lastComment == comment;
+        // My own comment, or any comment under my own post.
+        allow delete: if (verified() && (resource.data.author == me() || post().author == me()))
+            && (!existsAfter(path('feed', id)) || getAfter(path('feed', id)).data.lastComment == comment)
+          || removedByStaff(comment);
+      }
 
       match /media/{name} {
         allow get: if member() && visible(post());
@@ -520,12 +584,29 @@ service cloud.firestore {
         allow get: if member() && (close() || staff()) && (resource == null || visible(resource.data));
         allow list: if member() && close() && request.query.limit <= 50;
         allow create: if member() && validPost(request.resource.data, author);
-        allow update: if member() && close()
+        // Staff only get as far as taking a comment away: everything else here needs a friend.
+        allow update: if member() && (close() || staff())
           && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
                 && reacted(/databases/$(database)/documents/walls/$(author)/posts/$(id)/reactions/$(me())))
               || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags'])
-                && flagged(id)));
+                && flagged(id))
+            || (request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['comments', 'lastComment'])
+              && ((oneMore() && !exists(/databases/$(database)/documents/walls/$(author)/posts/$(id)/comments/$(request.resource.data.lastComment))
+                    && existsAfter(/databases/$(database)/documents/walls/$(author)/posts/$(id)/comments/$(request.resource.data.lastComment)))
+                || (oneLess() && exists(/databases/$(database)/documents/walls/$(author)/posts/$(id)/comments/$(request.resource.data.lastComment))
+                    && !existsAfter(/databases/$(database)/documents/walls/$(author)/posts/$(id)/comments/$(request.resource.data.lastComment))))));
         allow delete: if isMe(author) || removedByStaff(id);
+
+      match /comments/{comment} {
+        allow read: if member() && close() && request.query.limit <= 50;
+        allow create: if member() && close() && validComment(request.resource.data)
+          && getAfter(place()).data.lastComment == comment;
+        // My own comment, or any comment under my own post.
+        allow delete: if (verified() && (resource.data.author == me() || author == me()))
+            && (!existsAfter(place()) || getAfter(place()).data.lastComment == comment)
+          || removedByStaff(comment);
+      }
 
         match /media/{name} {
           allow get: if member() && (close() || staff()) && visible(get(place()).data);
@@ -547,6 +628,118 @@ service cloud.firestore {
       }
     }
 
+    // --- stories, snaps and live ---------------------------------------------
+
+    function soon(data, hours) {
+      return data.at == request.time
+        && data.expiresAt > request.time
+        && data.expiresAt <= request.time + duration.value(hours, 'h');
+    }
+
+    // Photos and videos for friends, for 24 hours.
+    match /stories/{author}/items/{id} {
+      function place() { return /databases/$(database)/documents/stories/$(author)/items/$(id); }
+      function close() { return author == me() || friends(me(), author); }
+      allow get: if member() && close();
+      allow list: if member() && close() && request.query.limit <= 30;
+      allow create: if isMe(author) && member()
+        && request.resource.data.keys().hasOnly(['at', 'expiresAt', 'text', 'media'])
+        && soon(request.resource.data, 25)
+        && text(request.resource.data.text, 0, 200)
+        && request.resource.data.media is list && request.resource.data.media.size() == 1
+        && validItem(request.resource.data.media, 0)
+        && getAfter(path('walls', author)).data.lastAt == request.time;
+      allow delete: if isMe(author);
+      match /media/{name} {
+        allow get: if member() && close() && get(place()).data.expiresAt > request.time;
+        allow create: if isMe(author) && member() && validMedia(name, request.resource.data)
+          && !exists(place()) && existsAfter(place());
+        allow delete: if verified() && !existsAfter(place());
+      }
+    }
+
+    // A photo for one friend. It is deleted as soon as it has been opened.
+    match /snaps/{to}/inbox/{id} {
+      function place() { return /databases/$(database)/documents/snaps/$(to)/inbox/$(id); }
+      allow get: if verified() && (me() == to || (resource != null && resource.data.from == me()));
+      allow list: if isMe(to) && request.query.limit <= 30;
+      allow create: if member() && friends(me(), to)
+        && request.resource.data.keys().hasOnly(['from', 'at', 'expiresAt', 'text', 'ratio'])
+        && request.resource.data.from == me()
+        && soon(request.resource.data, 25)
+        && text(request.resource.data.text, 0, 200)
+        && request.resource.data.ratio is number
+        && request.resource.data.ratio >= 0.4 && request.resource.data.ratio <= 2.5;
+      // The sender can take it back.
+      allow delete: if verified() && (me() == to || resource.data.from == me());
+      match /media/{name} {
+        allow get: if isMe(to) && member() && get(place()).data.expiresAt > request.time;
+        allow create: if member() && name == '0' && validMedia(name, request.resource.data)
+          && !exists(place()) && getAfter(place()).data.from == me();
+        allow delete: if verified() && !existsAfter(place());
+      }
+    }
+
+    // A live video for friends. The host sends it to each viewer, through the relay.
+    match /live/{host} {
+      allow get: if member() && (host == me() || friends(me(), host));
+      allow create, update: if isMe(host) && member()
+        && request.resource.data.keys().hasOnly(['title', 'startedAt', 'beat'])
+        && text(request.resource.data.title, 0, 80)
+        && request.resource.data.beat == request.time
+        && request.resource.data.startedAt is timestamp
+        && request.resource.data.startedAt <= request.time;
+      allow delete: if isMe(host);
+      match /viewers/{uid} {
+        allow get: if isMe(uid) || isMe(host);
+        allow list: if isMe(host);
+        allow create, update: if isMe(uid) && member() && friends(me(), host)
+          && exists(path('live', host))
+          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at == request.time;
+        allow delete: if isMe(uid) || isMe(host);
+        match /signals/{signal} {
+          allow read, delete: if isMe(uid) || isMe(host);
+          allow create: if member() && (me() == uid || me() == host)
+            && existsAfter(/databases/$(database)/documents/live/$(host)/viewers/$(uid))
+            && request.resource.data.keys().hasOnly(['from', 'data', 'at'])
+            && request.resource.data.from == me()
+            && request.resource.data.at == request.time
+            && text(request.resource.data.data, 2, 30000);
+        }
+      }
+    }
+
+    // "Ana commented on your post." One per person, kind and post, and only for real posts.
+    match /alerts/{uid}/items/{id} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if member() && uid != me() && !blocked(me(), uid)
+        && request.resource.data.keys().hasOnly(['from', 'kind', 'post', 'place', 'at'])
+        && request.resource.data.from == me() && request.resource.data.at == request.time
+        && request.resource.data.kind in ['react', 'comment', 'live']
+        && id == request.resource.data.kind + '_' + request.resource.data.post + '_' + me()
+        && (request.resource.data.kind == 'live'
+          ? request.resource.data.post == 'live' && request.resource.data.place == ''
+            && friends(me(), uid) && existsAfter(path('live', me()))
+          : request.resource.data.place == 'feed'
+            ? get(path('feed', request.resource.data.post)).data.author == uid
+            : request.resource.data.place == 'wall' && friends(me(), uid)
+              && exists(/databases/$(database)/documents/walls/$(uid)/posts/$(request.resource.data.post)));
+    }
+
+    // Phones that should get notifications. Only the owner and the sender service see these.
+    match /devices/{uid}/tokens/{id} {
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['token', 'at'])
+        && text(request.resource.data.token, 20, 4096)
+        && request.resource.data.at == request.time;
+      allow delete: if isMe(uid);
+    }
+    // The address of the notification service, written when it is deployed.
+    match /system/push {
+      allow get: if member();
+    }
+
     // --- safety and moderation -----------------------------------------------
 
     // The ID ties a report to one call or friendship, so nobody can flood the queue.
@@ -558,6 +751,14 @@ service cloud.firestore {
       function knownPerson(data) {
         return data.callId == '' && id == 'f_' + pair(me(), data.against) + '_' + me()
           && exists(path('friendships', pair(me(), data.against)));
+      }
+      function aboutComment(data) {
+        let place = data.post == 'feed'
+          ? /databases/$(database)/documents/feed/$(data.callId)/comments/$(data.comment)
+          : /databases/$(database)/documents/walls/$(data.owner)/posts/$(data.callId)/comments/$(data.comment);
+        return id == 'c_' + data.comment + '_' + me()
+          && get(place).data.author == data.against
+          && (data.post == 'feed' || data.owner == me() || friends(me(), data.owner));
       }
       // A report about a post also raises the flag on that post.
       function aboutPost(data) {
@@ -572,7 +773,7 @@ service cloud.firestore {
       allow read: if staff();
       allow create: if verified()
         && request.resource.data.keys().hasOnly(['from', 'against', 'category', 'details',
-             'callId', 'messages', 'state', 'at', 'assignedTo', 'decision', 'auditId', 'post'])
+             'callId', 'messages', 'state', 'at', 'assignedTo', 'decision', 'auditId', 'post', 'comment', 'owner'])
         && request.resource.data.from == me() && request.resource.data.against != me()
         && request.resource.data.category in ['harassment', 'nudity', 'hate', 'spam', 'scam',
              'underage', 'impersonation', 'threats', 'other']
@@ -582,7 +783,9 @@ service cloud.firestore {
         && request.resource.data.state == 'open' && request.resource.data.at == request.time
         && request.resource.data.assignedTo == '' && request.resource.data.decision == ''
         && request.resource.data.auditId == ''
-        && ('post' in request.resource.data
+        && ('comment' in request.resource.data
+            ? aboutComment(request.resource.data)
+          : 'post' in request.resource.data
             ? aboutPost(request.resource.data)
             : (metInCall(request.resource.data) || knownPerson(request.resource.data)));
       allow update: if staff()

@@ -23,7 +23,11 @@ The original plan was FastAPI, MySQL (XAMPP) and Redis. It was replaced so that 
 - **Hidden profile details** are left out of the public documents, not just hidden on screen. Someone who hides their gender or country is only matched with people who have no wish about it.
 - **Online count** uses random IDs, so it can be counted without showing who is online.
 - **Moderation:** every action needs an audit entry in the same write, or the database refuses it. Staff cannot read private messages, birth dates or call signals.
-- **Known limits of the free plan:** no push notifications while Heylo is closed, profile photos are stored small inside the profile, and a banned person can try again with a new email address.
+- **Stories, snaps:** stored in the database with an end time that the rules enforce, and deleted by the maintenance job. Opening a snap deletes it first. A modified app or a screenshot can still keep a copy.
+- **Live videos** (`services/live.ts`): the host's phone sends the video to each viewer through the relay, one connection each. That needs no server, but limits a live video to 6 viewers. The host passes on the chat, so viewers don't learn each other's address either.
+- **Search** looks through `directory`, which holds only names and usernames of people who allow it.
+- **Phone notifications** (`push/worker.mjs`): the app asks a Cloudflare Worker, which checks the login and looks up in the database that the event really happened before it sends anything. The worker holds a Firebase key, because sending needs one.
+- **Known limits of the free plan:** profile photos are stored small inside the profile, and a banned person can try again with a new email address.
 
 ## Design system
 

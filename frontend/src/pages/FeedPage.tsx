@@ -1,9 +1,12 @@
-import { Newspaper, Plus, RefreshCw } from 'lucide-react';
+import { Newspaper, Plus, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { FormError } from '@/components/forms';
 import { Composer, ComposerBar } from '@/components/posts/Composer';
 import { PostCard } from '@/components/posts/PostCard';
 import { Button, IconButton, SegmentedControl, Skeleton, Spinner, StateView } from '@/components/ui';
+import { Bell } from '@/components/profile/Bell';
+import { StoryTray } from '@/components/stories/StoryTray';
 import { useAction } from '@/hooks/useAction';
 import { PageHeader } from '@/layouts/PageHeader';
 import { friendsFeed, publicFeed, type FeedPage as Page } from '@/services/posts';
@@ -12,6 +15,7 @@ import { useSocial } from '@/stores/social';
 import type { Audience, Post } from '@/types/post';
 
 export default function FeedPage() {
+  const navigate = useNavigate();
   const me = useSession((s) => s.uid);
   const { friendships, blocked, ready } = useSocial();
   const [tab, setTab] = useState<Audience>('everyone');
@@ -68,12 +72,15 @@ export default function FeedPage() {
         action={
           <>
             <IconButton icon={RefreshCw} label="Refresh" onClick={() => { setPosts(null); setRound(round + 1); }} />
+            <IconButton icon={Search} label="Search people" onClick={() => void navigate('/search')} />
+            <Bell />
             <IconButton icon={Plus} label="New post" className="cta" onClick={() => setWriting(true)} />
           </>
         }
       />
-      <ComposerBar onOpen={() => setWriting(true)} />
-      <div className="mt-4">
+      <StoryTray round={round} />
+      <div className="mt-3"><ComposerBar onOpen={() => setWriting(true)} /></div>
+      <div className="mt-3">
         <SegmentedControl
           label="Show posts from"
           value={tab}
@@ -89,7 +96,7 @@ export default function FeedPage() {
             <Skeleton className="aspect-[4/3] w-full rounded-3xl!" />
           </div>
         ))}
-        {posts?.map((post) => <PostCard key={post.id} post={post} onGone={remove} />)}
+        {posts?.map((post) => <PostCard key={post.id} post={post} onGone={remove} wide />)}
         {posts?.length === 0 && !more && (
           <StateView icon={Newspaper} title={tab === 'friends' ? 'Nothing from friends yet' : 'No posts yet'} action={<Button onClick={() => setWriting(true)}>Write a post</Button>}>
             {tab === 'friends' ? 'Posts from you and your friends show up here.' : 'Be the first to share something.'}

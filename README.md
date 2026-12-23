@@ -12,13 +12,14 @@ Random video calls between adults who share interests. The code lives on GitHub 
 4. **Login.** Security > Authentication > Sign-in method: turn on Email/Password and Google.
 5. **Publishing key.** Project settings > Service accounts > Generate new private key. In the GitHub repository: Settings > Secrets and variables > Actions > New repository secret, name `FIREBASE_SERVICE_ACCOUNT`, paste the whole file, then delete it. **Never upload that file or send it to anyone.**
 6. **Video relay.** At <https://dash.cloudflare.com> open Realtime > TURN and create a TURN key. Save its ID as the secret `TURN_KEY_ID` and its API token as `TURN_KEY_TOKEN`. Then run Actions > **Maintenance** once. Until this is done, calls stay off on purpose: connecting without a relay would show strangers each other's IP address.
-7. **Publish.** Actions > Test and publish > Run workflow. After that, every change on `main` is tested and published by itself.
+7. **Phone notifications (optional).** Still at Cloudflare: open Workers & Pages once, copy the **Account ID**, and save it as the secret `CLOUDFLARE_ACCOUNT_ID`. Under My Profile > API Tokens > Create Token, use the template **Edit Cloudflare Workers** and save the token as `CLOUDFLARE_API_TOKEN`. Then run Actions > **Phone notifications**. This puts a copy of the Firebase key, encrypted, in your Cloudflare account, because Firebase's free plan has no place for a server. Without this step everything works, but phones stay silent while Heylo is closed.
+8. **Publish.** Actions > Test and publish > Run workflow. After that, every change on `main` is tested and published by itself.
 
 ## Run it
 
 - **First administrator:** sign up in Heylo, then Actions > Make administrator > enter your username. After that: Heylo > Settings > Moderation.
 - **Maintenance** runs every 6 hours. It renews the relay passwords and deletes old data. GitHub pauses scheduled jobs after 60 days without any change to the code; if calls stop working, open Actions > Maintenance and enable it again.
-- **Android test app:** Actions > Android app > Run workflow, then download `heylo-test-apk` from the finished run. Google login is hidden there, because Google blocks it inside apps like this one.
+- **Android test app:** Actions > Android app > Run workflow, then download `Heylo-apk` from the finished run. Every build has a higher number and the same key, so it installs as an update. The run checks that on a virtual phone. (The very first APK had another internal name. Uninstall it by hand.)
 - **iPhone app:** the project is in `frontend/ios`. Building it needs a Mac with Xcode and an Apple developer account: `npm run build && npx cap sync ios && npx cap open ios`.
 
 ## Launch checklist

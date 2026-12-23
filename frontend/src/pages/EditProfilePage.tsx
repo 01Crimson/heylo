@@ -11,7 +11,10 @@ import {
 import { Button, ListGroup, SwitchRow } from '@/components/ui';
 import { useAction } from '@/hooks/useAction';
 import { PageHeader } from '@/layouts/PageHeader';
+import { UserError } from '@/services/errors';
+import { createPost } from '@/services/posts';
 import { saveProfile } from '@/services/profile';
+import type { PreparedMedia } from '@/types/post';
 import { useSession } from '@/stores/session';
 
 export default function EditProfilePage() {
@@ -27,6 +30,8 @@ export default function EditProfilePage() {
         interests: account.interests,
       },
   );
+  const [picture, setPicture] = useState<PreparedMedia | null>(null);
+  const [share, setShare] = useState(true);
   const [visibility, setVisibility] = useState(account?.visibility);
   if (!draft || !profile || !account || !visibility) return null;
 
@@ -34,6 +39,11 @@ export default function EditProfilePage() {
   const save = async () => {
     if (!isComplete(draft)) return;
     await saveProfile(uid, profile.username, account, draft, visibility);
+    if (picture && share) {
+      await createPost(uid, 'friends', 'New profile picture', [picture]).catch(() => {
+        throw new UserError('Your profile is saved, but the new picture isn’t on your timeline yet. Wait a few seconds, then press Save again.');
+      });
+    }
     void navigate('/profile');
   };
 
@@ -41,7 +51,12 @@ export default function EditProfilePage() {
     <div className="mx-auto max-w-xl">
       <PageHeader title="Edit profile" back="/profile" />
       <Form onSubmit={() => void run(save)}>
-        <IdentityFields draft={draft} change={change} />
+        <IdentityFields draft={draft} change={change} onPicture={setPicture} />
+        {picture && (
+          <ListGroup>
+            <SwitchRow label="Post it on my timeline" detail="Friends will see your new picture in their feed" checked={share} onChange={setShare} />
+          </ListGroup>
+        )}
         <div className="space-y-9 pt-4">
           <LanguageField draft={draft} change={change} />
           <AboutFields draft={draft} change={change} />

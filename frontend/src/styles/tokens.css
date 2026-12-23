@@ -12,7 +12,7 @@
   --safe-r: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   --safe-b: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --safe-l: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
-  --nav-h: 4rem;
+  --nav-h: 3.5rem;
 }
 
 html[data-theme='dark'] {

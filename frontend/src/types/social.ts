@@ -1,3 +1,5 @@
+import type { ReactionKind } from './post';
+
 export type MatchMode = 'random' | 'smart' | 'strict';
 
 export interface Preferences {
@@ -56,6 +58,18 @@ export interface Message {
   id: string;
   from: string;
   text: string;
+  at: number;
+  /** The shape of the attached picture (width / height), or 0. */
+  photo: number;
+  reactions: Record<string, ReactionKind>;
+}
+
+export interface Alert {
+  id: string;
+  from: string;
+  kind: 'react' | 'comment' | 'live';
+  post: string;
+  place: 'feed' | 'wall' | '';
   at: number;
 }
 
