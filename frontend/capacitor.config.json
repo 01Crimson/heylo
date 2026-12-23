@@ -2,7 +2,7 @@
   "appId": "app.heylo.mobile",
   "appName": "Heylo",
   "webDir": "dist",
-  "backgroundColor": "#080B14",
+  "backgroundColor": "#000207",
   "android": {
     "allowMixedContent": false
   },
