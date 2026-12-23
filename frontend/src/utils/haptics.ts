@@ -1,4 +1,12 @@
-/** A light tap where supported (Android browsers). iOS gets native haptics in Phase 11. */
+import { isNativeApp } from './platform';
+
+/** A light tap: native vibration in the apps, and where browsers support it. */
 export function tapFeedback(): void {
-  navigator.vibrate?.(8);
+  if (isNativeApp()) {
+    void import('@capacitor/haptics')
+      .then(({ Haptics, ImpactStyle }) => Haptics.impact({ style: ImpactStyle.Light }))
+      .catch(() => {});
+  } else if (navigator.userActivation?.hasBeenActive) {
+    navigator.vibrate?.(8);
+  }
 }

@@ -1,6 +1,7 @@
 name: Android app
 
-# Builds a test APK. Download it from the finished run, under Artifacts.
+# Builds the test app and tries it on a virtual phone.
+# Download it from the finished run, under Artifacts.
 on:
   workflow_dispatch:
 
@@ -19,27 +20,46 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: ./.github/actions/firebase-login
+        with:
+          service-account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - run: npm ci && npm run build
         working-directory: frontend
-      - name: Add the public Firebase settings
-        working-directory: frontend
-        env:
-          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Add the Firebase settings
         run: |
-          project=$(printf '%s' "$SERVICE_ACCOUNT" | jq -er .project_id)
-          mkdir -p dist/__/firebase
-          curl -fsS "https://$project.web.app/__/firebase/init.json" -o dist/__/firebase/init.json
-          jq -e .apiKey dist/__/firebase/init.json > /dev/null
+          mkdir -p frontend/dist/__/firebase
+          curl -fsS "https://$PROJECT_ID.web.app/__/firebase/init.json" -o frontend/dist/__/firebase/init.json
+          jq -e .apiKey frontend/dist/__/firebase/init.json > /dev/null
+          node tools/android-settings.mjs
       - run: npx cap sync android
         working-directory: frontend
       - name: Build
         working-directory: frontend/android
+        env:
+          HEYLO_BUILD: ${{ github.run_number }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Heylo.apk"
       - uses: actions/upload-artifact@v7
         with:
-          name: heylo-test-apk
-          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
+          name: Heylo-apk
+          path: Heylo.apk
+          retention-days: 30
+      - name: Turn on fast emulation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install --quiet pillow || pip install --quiet --break-system-packages pillow
+      - name: Try it on a virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            adb install Heylo.apk
+            python3 tools/phone-test.py

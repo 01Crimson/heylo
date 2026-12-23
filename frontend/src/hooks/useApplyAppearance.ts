@@ -1,5 +1,7 @@
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useAppearance } from '@/stores/appearance';
+import { isNativeApp } from '@/utils/platform';
 import {
   MEDIA_QUERIES,
   readDeviceHints,
@@ -43,6 +45,11 @@ export function useApplyAppearance(): ResolvedAppearance {
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute('content', THEME_COLORS[theme]);
+    if (isNativeApp()) {
+      // Light clock and battery icons on the dark theme, and the other way round.
+      const style = theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+      void SystemBars.setStyle({ style }).catch(() => {});
+    }
   }, [theme, glass, reduceMotion]);
   return resolved;
 }

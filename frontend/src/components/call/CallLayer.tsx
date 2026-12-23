@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Avatar } from '@/components/profile/Avatar';
 import { ReportSheet } from '@/components/safety/ReportSheet';
 import { Button, IconButton } from '@/components/ui';
+import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { useProfile } from '@/hooks/useProfile';
 import type { CallInfo } from '@/services/calls';
 import { endCall } from '@/services/matching';
@@ -22,6 +23,7 @@ export function CallLayer() {
   const { phase, leave } = useCall();
   const incoming = useSocial((s) => s.incoming);
   const busy = phase !== 'idle';
+  useKeepAwake(busy);
 
   // The page behind must not scroll, and closing the tab should end the call.
   useEffect(() => {

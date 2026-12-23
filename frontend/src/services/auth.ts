@@ -35,10 +35,31 @@ export async function logIn(email: string, password: string, keep: boolean) {
   await signInWithEmailAndPassword((await firebase()).auth, email, password);
 }
 
+/** Google's own account picker on the phone. Returns null when it was closed. */
+async function nativeGoogleCredential() {
+  const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+  try {
+    const { credential } = await FirebaseAuthentication.signInWithGoogle();
+    if (!credential?.idToken) return null;
+    const { GoogleAuthProvider } = await sdk();
+    return GoogleAuthProvider.credential(credential.idToken);
+  } catch (error) {
+    if (/cancel/i.test(error instanceof Error ? error.message : '')) return null;
+    throw new UserError('Google login didn’t work. Try again, or use your email and password.');
+  }
+}
+
 /** Returns false when the person closed the Google window. */
 export async function logInWithGoogle(keep: boolean): Promise<boolean> {
   const { GoogleAuthProvider, signInWithPopup } = await sdk();
   await remember(keep);
+  if (isNativeApp()) {
+    const credential = await nativeGoogleCredential();
+    if (!credential) return false;
+    const { signInWithCredential } = await sdk();
+    await signInWithCredential((await firebase()).auth, credential);
+    return true;
+  }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   try {
@@ -86,6 +107,10 @@ export async function confirmIdentity(password: string) {
   const user = await currentUser();
   if (user.providerData.some((provider) => provider.providerId === 'password')) {
     const credential = auth.EmailAuthProvider.credential(user.email ?? '', password);
+    await auth.reauthenticateWithCredential(user, credential);
+  } else if (isNativeApp()) {
+    const credential = await nativeGoogleCredential();
+    if (!credential) throw new UserError('Confirm with Google to continue.');
     await auth.reauthenticateWithCredential(user, credential);
   } else {
     await auth.reauthenticateWithPopup(user, new auth.GoogleAuthProvider());

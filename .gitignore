@@ -13,3 +13,5 @@ dist/
 *.jar
 *.bundle
 !frontend/android/gradle/wrapper/gradle-wrapper.jar
+google-services.json
+GoogleService-Info.plist

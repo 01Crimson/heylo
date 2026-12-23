@@ -27,7 +27,9 @@ export function chime(notes = [660, 880]) {
 }
 
 export function buzz(pattern: number | number[] = 60) {
-  if (useDeviceSettings.getState().vibration) navigator.vibrate?.(pattern);
+  // Browsers refuse to vibrate, and complain, before the first tap.
+  if (!useDeviceSettings.getState().vibration || !navigator.userActivation?.hasBeenActive) return;
+  navigator.vibrate?.(pattern);
 }
 
 /** A system notification, only when Heylo is open but not being looked at. */
