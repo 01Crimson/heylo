@@ -37,7 +37,17 @@ def label(node):
 def wait(text, seconds=60):
     end = time.time() + seconds
     while time.time() < end:
-        for node in nodes():
+        found = nodes()
+        frozen = [label(n) for n in found if "isn't responding" in label(n)]
+        if any("heylo" in f.lower() for f in frozen):
+            sys.exit(frozen[0])
+        if frozen:
+            # The virtual phone is slow right after starting, and its own apps freeze at times.
+            print("note", frozen[0], flush=True)
+            tap(next(n for n in found if label(n) == "Wait"))
+            time.sleep(5)
+            continue
+        for node in found:
             if text.lower() in label(node).lower():
                 print(f"ok   found '{text}'", flush=True)
                 return node
