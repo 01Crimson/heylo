@@ -9,6 +9,7 @@ buildscript {
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath 'com.google.gms:google-services:4.4.4'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.20'
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files
@@ -16,6 +17,15 @@ buildscript {
 }
 
 apply from: "variables.gradle"
+
+// The self-update plugin expects Kotlin support, which newer Android build tools have built in.
+subprojects {
+    if (name == 'capawesome-capacitor-live-update') {
+        plugins.withId('com.android.library') {
+            apply plugin: 'org.jetbrains.kotlin.android'
+        }
+    }
+}
 
 allprojects {
     repositories {
