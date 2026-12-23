@@ -32,6 +32,12 @@ allprojects {
         google()
         mavenCentral()
     }
+    // Newer ones need Android 17's build files, which these build tools don't support yet.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'com.squareup.okhttp3') details.useVersion '5.3.2'
+        }
+    }
 }
 
 task clean(type: Delete) {
