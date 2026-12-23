@@ -1,0 +1,32 @@
+# Optional: use this instead of XAMPP if you have Docker.
+# Stop XAMPP's MySQL first, because both use port 3306.
+services:
+  database:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: ${MYSQL_DATABASE:-heylo}
+      MARIADB_USER: ${MYSQL_USER:-heylo}
+      MARIADB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports: ["127.0.0.1:${MYSQL_PORT:-3306}:3306"]
+    volumes: ["database-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports: ["127.0.0.1:${REDIS_PORT:-6379}:6379"]
+    volumes: ["./infrastructure/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  database-data:

@@ -1,0 +1,23 @@
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+const proxy = {
+  '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true, ws: true },
+};
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  // One .env for the whole project. Only names starting with VITE_ reach the browser.
+  envDir: '..',
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  server: { port: 5173, strictPort: true, proxy },
+  preview: { port: 4173, strictPort: true, proxy },
+  build: { target: 'es2022' },
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.ts',
+    restoreMocks: true,
+  },
+});

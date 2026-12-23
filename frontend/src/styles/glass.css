@@ -1,0 +1,114 @@
+/*
+  Three quality levels, chosen in utils/appearance.ts:
+    full   blur plus edge refraction where the browser supports it
+    lite   a smaller blur, no refraction, still background (modest hardware)
+    solid  opaque surfaces (Reduce transparency)
+*/
+@layer components {
+  .glass {
+    position: relative;
+    isolation: isolate;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: var(--glass-lens, ) blur(var(--glass-blur, 22px)) saturate(1.7);
+    backdrop-filter: var(--glass-lens, ) blur(var(--glass-blur, 22px)) saturate(1.7);
+  }
+
+  /* The lit rim: bright where light enters (top left) and leaves (bottom right). */
+  .glass::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      135deg,
+      var(--glass-shine),
+      var(--glass-border) 28%,
+      transparent 50%,
+      var(--glass-border) 76%,
+      var(--glass-shine)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+
+  html[data-glass='lite'] .glass {
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  html[data-glass='solid'] .glass {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html[data-glass='solid'] .glass::before {
+    background: var(--line);
+  }
+
+  .ambient {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: var(--bg);
+  }
+  /* Soft edges come from the gradients, so moving these only costs a transform. */
+  .ambient i {
+    position: absolute;
+    width: max(80vw, 34rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    will-change: transform;
+    animation: drift 34s ease-in-out infinite alternate;
+  }
+  .ambient i:nth-child(1) {
+    top: -28%;
+    left: -22%;
+    background: radial-gradient(closest-side, var(--glow-a), transparent);
+  }
+  .ambient i:nth-child(2) {
+    right: -30%;
+    bottom: -22%;
+    background: radial-gradient(closest-side, var(--glow-b), transparent);
+    animation-duration: 42s;
+    animation-direction: alternate-reverse;
+  }
+  .ambient i:nth-child(3) {
+    top: 26%;
+    right: -34%;
+    background: radial-gradient(closest-side, var(--glow-c), transparent);
+    animation-duration: 50s;
+  }
+  html:not([data-glass='full']) .ambient i {
+    animation: none;
+    will-change: auto;
+  }
+  html[data-glass='solid'] .ambient i {
+    display: none;
+  }
+  @keyframes drift {
+    to {
+      transform: translate3d(9%, 7%, 0) scale(1.08);
+    }
+  }
+
+  .cta {
+    color: #fff;
+    background: linear-gradient(100deg, var(--cta-from), var(--cta-to));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      inset 0 -8px 16px -10px rgba(34, 211, 238, 0.55),
+      0 14px 30px -12px rgba(99, 102, 241, 0.75);
+  }
+}
