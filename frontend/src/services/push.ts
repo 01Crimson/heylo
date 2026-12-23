@@ -43,23 +43,29 @@ const tokenId = async (token: string) => {
 
 export type PushPermission = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
+/**
+ * Wrapped in an object on purpose. Capacitor answers to any name, also to `then`, so a promise
+ * that returns a plugin by itself never finishes.
+ */
 async function plugin() {
   const { Capacitor } = await import('@capacitor/core');
   if (!isNativeApp() || !Capacitor.isPluginAvailable('FirebaseMessaging')) return null;
-  return (await import('@capacitor-firebase/messaging')).FirebaseMessaging;
+  return { messaging: (await import('@capacitor-firebase/messaging')).FirebaseMessaging };
 }
 
 export async function pushPermission(): Promise<PushPermission> {
-  const messaging = await plugin();
-  if (!messaging) return 'unsupported';
+  const found = await plugin();
+  if (!found) return 'unsupported';
+  const { messaging } = found;
   const { receive } = await messaging.checkPermissions();
   return receive === 'prompt-with-rationale' ? 'prompt' : receive;
 }
 
 /** Registers this phone. Asks for permission only when `ask` is set. */
 export async function enablePush(me: string, ask: boolean): Promise<PushPermission> {
-  const messaging = await plugin();
-  if (!messaging) return 'unsupported';
+  const found = await plugin();
+  if (!found) return 'unsupported';
+  const { messaging } = found;
   let permission = await pushPermission();
   if (permission === 'prompt' && ask) {
     permission = (await messaging.requestPermissions()).receive === 'granted' ? 'granted' : 'denied';
@@ -76,9 +82,14 @@ export async function enablePush(me: string, ask: boolean): Promise<PushPermissi
 }
 
 /** Before logging out, so the next person on this phone doesn't get my notifications. */
-export async function disablePush(me: string) {
-  const messaging = await plugin().catch(() => null);
-  if (!messaging || (await pushPermission()) !== 'granted') return;
+export const disablePush = (me: string) =>
+  // Logging out must never wait for a phone that doesn't answer.
+  Promise.race([forget(me), new Promise<void>((done) => setTimeout(done, 5000))]);
+
+async function forget(me: string) {
+  const found = await plugin().catch(() => null);
+  if (!found || (await pushPermission()) !== 'granted') return;
+  const { messaging } = found;
   const { token } = await messaging.getToken();
   const s = await store();
   await s.deleteDoc(s.doc(s.db, 'devices', me, 'tokens', await tokenId(token))).catch(() => {});
@@ -87,8 +98,9 @@ export async function disablePush(me: string) {
 
 /** Opens the right page when a notification is tapped. */
 export async function onPushTap(open: (path: string) => void): Promise<() => void> {
-  const messaging = await plugin();
-  if (!messaging) return () => {};
+  const found = await plugin();
+  if (!found) return () => {};
+  const { messaging } = found;
   const listener = await messaging.addListener('notificationActionPerformed', ({ notification }) => {
     const path = (notification.data as { path?: unknown } | undefined)?.path;
     if (typeof path === 'string' && /^\/[\w/-]*$/.test(path)) open(path);

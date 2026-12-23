@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # for the release
   actions: read
 
 jobs:
@@ -71,3 +71,12 @@ jobs:
           script: |
             python3 tools/phone-update.py
             python3 tools/phone-test.py
+      # The address in the app's update screen always leads to the newest release.
+      - name: Release it
+        if: github.ref == 'refs/heads/phone-app' || github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-$GITHUB_RUN_NUMBER" Heylo.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Heylo for Android, test version $GITHUB_RUN_NUMBER" \
+            --notes "Download Heylo.apk, open it on your phone and tap Install or Update. For adults only (18+)."

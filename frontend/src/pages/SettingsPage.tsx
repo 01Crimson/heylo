@@ -115,7 +115,7 @@ export default function SettingsPage() {
           <LinkRow to="/guidelines" icon={HeartHandshake} label="Community guidelines" />
           <LinkRow to="/terms" icon={FileText} label="Terms of service" />
           <LinkRow to="/privacy" icon={ShieldCheck} label="Privacy policy" />
-          <ValueRow label="Version" value="0.11.0" />
+          <ValueRow label="Version" value={`0.12 (${new Date(__VERSION__ * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${__VERSION__ % 100_000})`} />
         </ListGroup>
       </div>
 

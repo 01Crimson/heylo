@@ -2,6 +2,7 @@ import { MotionConfig } from 'framer-motion';
 import { Outlet, ScrollRestoration } from 'react-router';
 import { AmbientBackground } from '@/components/glass/AmbientBackground';
 import { useBackButton } from '@/hooks/useBackButton';
+import { UpdateGate } from './UpdateGate';
 import { useApplyAppearance } from '@/hooks/useApplyAppearance';
 
 export function RootLayout() {
@@ -11,6 +12,7 @@ export function RootLayout() {
     <MotionConfig reducedMotion={reduceMotion ? 'always' : 'never'}>
       <AmbientBackground />
       <Outlet />
+      <UpdateGate />
       <ScrollRestoration />
     </MotionConfig>
   );

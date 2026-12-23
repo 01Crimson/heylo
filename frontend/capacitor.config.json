@@ -23,6 +23,12 @@
     },
     "SystemBars": {
       "insetsHandling": "css"
+    },
+    "LiveUpdate": {
+      "autoUpdateStrategy": "none",
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": true,
+      "readyTimeout": 20000
     }
   }
 }

@@ -19,7 +19,8 @@ Random video calls between adults who share interests. The code lives on GitHub 
 
 - **First administrator:** sign up in Heylo, then Actions > Make administrator > enter your username. After that: Heylo > Settings > Moderation.
 - **Maintenance** runs every 6 hours. It renews the relay passwords and deletes old data. GitHub pauses scheduled jobs after 60 days without any change to the code; if calls stop working, open Actions > Maintenance and enable it again.
-- **Android test app:** Actions > Android app > Run workflow, then download `Heylo-apk` from the finished run. Every build has a higher number and the same key, so it installs as an update. The run checks that on a virtual phone. (The very first APK had another internal name. Uninstall it by hand.)
+- **Updating the phone apps:** nothing to do. Whenever the website is published, the Android app fetches the new version when it is opened, or within about ten minutes while it is open, and restarts itself. Someone in a call is not interrupted. Only changes to the phone part (new permissions, new plugins) need a new APK: run Actions > Android app, then raise `needsApk` in `frontend/app-release.json` to that build number. Older apps then show an update screen that can't be skipped.
+- **Android test app:** Actions > Android app > Run workflow, then share <https://github.com/01Crimson/heylo/releases/latest/download/Heylo.apk>. Every build has a higher number and the same key, so it installs as an update. The run checks that on a virtual phone. (The very first APK had another internal name. Uninstall it by hand.)
 - **iPhone app:** the project is in `frontend/ios`. Building it needs a Mac with Xcode and an Apple developer account: `npm run build && npx cap sync ios && npx cap open ios`.
 
 ## Launch checklist

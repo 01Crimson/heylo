@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -8,7 +9,17 @@ import { defineConfig } from 'vitest/config';
 const site = process.env.FIREBASE_SITE;
 const proxy = site ? { '/__/firebase': { target: site, changeOrigin: true } } : undefined;
 
+// Tells versions of the app apart (see services/update.ts). 0 outside a Git folder.
+const version = (() => {
+  try {
+    return Number(execSync('git log -1 --format=%ct', { stdio: ['ignore', 'pipe', 'ignore'] })) || 0;
+  } catch {
+    return 0;
+  }
+})();
+
 export default defineConfig({
+  define: { __VERSION__: version },
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5173, strictPort: true, proxy },

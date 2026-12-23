@@ -36,6 +36,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$SERVICE_ACCOUNT" ]; then
             echo "::warning::Not published: add the FIREBASE_SERVICE_ACCOUNT secret (see README)."
@@ -46,6 +47,14 @@ jobs:
           printf '%s' "$SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
           project=$(jq -er .project_id "$GOOGLE_APPLICATION_CREDENTIALS")
           export PROJECT_ID="$project"
+          # Never ask people to install an APK that isn't out yet.
+          needed=$(jq -er .needsApk frontend/app-release.json)
+          released=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -er '.tag_name | ltrimstr("android-") | tonumber')
+          if [ "$released" -lt "$needed" ]; then
+            echo "::error::Run the Android app workflow first: this version needs APK $needed, and $released is the newest."
+            exit 1
+          fi
+          INIT_JSON=$(curl -fsS "https://$project.web.app/__/firebase/init.json") node tools/app-bundle.mjs
           npm ci --prefix tools
           node tools/publish-rules.mjs
           npx --yes firebase-tools@16.0.1 deploy --only hosting --project "$project" --non-interactive
