@@ -15,18 +15,20 @@ interface ChoiceChipProps {
   children: ReactNode;
   selected: boolean;
   onChange: (selected: boolean) => void;
+  disabled?: boolean;
 }
 
-export function ChoiceChip({ children, selected, onChange }: ChoiceChipProps) {
+export function ChoiceChip({ children, selected, onChange, disabled }: ChoiceChipProps) {
   return (
     <motion.button
       type="button"
       layout
       aria-pressed={selected}
+      disabled={disabled}
       onClick={() => onChange(!selected)}
       whileTap={{ scale: 0.95 }}
       transition={spring.snappy}
-      className={cx(base, 'min-h-11', selected ? 'cta' : 'bg-fill text-ink')}
+      className={cx(base, 'min-h-11 disabled:opacity-45', selected ? 'cta' : 'bg-fill text-ink')}
     >
       {selected && <Check size={15} strokeWidth={3} aria-hidden="true" />}
       <motion.span layout="position">{children}</motion.span>

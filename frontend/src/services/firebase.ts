@@ -1,6 +1,12 @@
 import type { FirebaseApp, FirebaseOptions } from 'firebase/app';
+import type { Auth } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 
-let app: Promise<FirebaseApp> | null = null;
+interface Clients {
+  app: FirebaseApp;
+  auth: Auth;
+  db: Firestore;
+}
 
 /**
  * Firebase Hosting serves the project's own settings at this address, so there is no
@@ -13,14 +19,38 @@ async function loadConfig(): Promise<FirebaseOptions> {
   return config;
 }
 
-export function getFirebase(): Promise<FirebaseApp> {
-  app ??= (async () => {
-    const [{ initializeApp }, config] = await Promise.all([import('firebase/app'), loadConfig()]);
-    return initializeApp(config);
-  })().catch((error: unknown) => {
+async function connect(): Promise<Clients> {
+  const emulated = import.meta.env.VITE_EMULATORS === '1';
+  const [{ initializeApp }, authModule, storeModule, config] = await Promise.all([
+    import('firebase/app'),
+    import('firebase/auth'),
+    import('firebase/firestore'),
+    emulated ? { projectId: 'demo-heylo', apiKey: 'demo' } : loadConfig(),
+  ]);
+  const app = initializeApp(config);
+  const auth = authModule.initializeAuth(app, {
+    persistence: [
+      authModule.indexedDBLocalPersistence,
+      authModule.browserLocalPersistence,
+      authModule.browserSessionPersistence,
+    ],
+    popupRedirectResolver: authModule.browserPopupRedirectResolver,
+  });
+  const db = storeModule.getFirestore(app);
+  if (emulated) {
+    authModule.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    storeModule.connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  }
+  return { app, auth, db };
+}
+
+let clients: Promise<Clients> | null = null;
+
+export function firebase(): Promise<Clients> {
+  clients ??= connect().catch((error: unknown) => {
     // Forget the failure so the next call can try again.
-    app = null;
+    clients = null;
     throw error;
   });
-  return app;
+  return clients;
 }

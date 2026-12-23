@@ -4,12 +4,15 @@ import { useNavigate } from 'react-router';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { useResolvedAppearance } from '@/hooks/useApplyAppearance';
 import { useOnboarding } from '@/stores/onboarding';
+import { useSession } from '@/stores/session';
 
-/** Phase 2 checks the saved session here before choosing where to go. */
+/** The session check runs during the animation, so the next page is ready sooner. */
 export default function SplashPage() {
   const navigate = useNavigate();
   const completed = useOnboarding((s) => s.completed);
   const { reduceMotion } = useResolvedAppearance();
+  const start = useSession((s) => s.start);
+  useEffect(start, [start]);
 
   useEffect(() => {
     const timer = setTimeout(

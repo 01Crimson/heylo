@@ -1,4 +1,14 @@
-import { Component, RotateCcw, Sparkles, Wind } from 'lucide-react';
+import {
+  Component,
+  FileText,
+  HeartHandshake,
+  KeyRound,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+  Wind,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -32,6 +42,16 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-xl">
       <PageHeader title="Settings" back="/home" />
       <div className="space-y-8">
+        <ListGroup title="Account">
+          <LinkRow to="/profile/edit" icon={UserRound} label="Edit profile" />
+          <LinkRow
+            to="/settings/account"
+            icon={KeyRound}
+            label="Login and security"
+            detail="Email, password, devices, delete account"
+          />
+        </ListGroup>
+
         <ListGroup
           title="Appearance"
           note="These are saved on this device. Heylo also follows your device’s own accessibility settings."
@@ -74,7 +94,10 @@ export default function SettingsPage() {
               detail="Development builds only"
             />
           )}
-          <ValueRow label="Version" value="0.1.0" />
+          <LinkRow to="/guidelines" icon={HeartHandshake} label="Community guidelines" />
+          <LinkRow to="/terms" icon={FileText} label="Terms of service" />
+          <LinkRow to="/privacy" icon={ShieldCheck} label="Privacy policy" />
+          <ValueRow label="Version" value="0.3.0" />
         </ListGroup>
       </div>
 

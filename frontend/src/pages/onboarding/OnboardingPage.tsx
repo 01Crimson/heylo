@@ -42,7 +42,7 @@ export default function OnboardingPage() {
   };
   const finish = () => {
     setCompleted(true);
-    void navigate('/home', { replace: true });
+    void navigate('/signup', { replace: true });
   };
 
   const width = () => area.current?.offsetWidth ?? 1;

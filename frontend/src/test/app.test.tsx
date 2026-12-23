@@ -5,27 +5,43 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { routes } from '@/router';
 import { useAppearance } from '@/stores/appearance';
 import { useOnboarding } from '@/stores/onboarding';
-import { checkServices } from '@/services/status';
-import { useServiceStatus } from '@/stores/serviceStatus';
-import type { ServiceStatus } from '@/types/status';
+import * as auth from '@/services/auth';
+import * as profiles from '@/services/profile';
+import { useSession, type SessionStatus } from '@/stores/session';
+import type { Profile } from '@/types/user';
 
-vi.mock('@/services/status', () => ({ checkServices: vi.fn() }));
+vi.mock('@/services/auth');
+vi.mock('@/services/profile');
 
 function open(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   return router;
 }
-const report = (status: ServiceStatus) => vi.mocked(checkServices).mockResolvedValue(status);
+const ana: Profile = {
+  displayName: 'Ana', username: 'ana_1', age: 25, gender: 'female', country: 'PH',
+  languages: ['English'], bio: '', interests: ['Anime'], personalities: [], purposes: [],
+  style: 'balanced', photo: '',
+};
+const as = (status: SessionStatus) =>
+  useSession.setState({
+    ...useSession.getInitialState(),
+    status,
+    uid: 'ana',
+    email: 'ana@example.com',
+    hasPassword: true,
+    profile: status === 'member' ? ana : null,
+    start: () => {},
+  });
 
 beforeEach(() => {
   useAppearance.setState(useAppearance.getInitialState());
   useOnboarding.setState({ completed: false });
-  useServiceStatus.setState({ checking: false, status: null });
-  report({ firebase: 'up', database: 'up' });
+  as('member');
 });
 
-test('first visit: splash, then all three steps, then home', async () => {
+test('first visit: splash, then all three steps, then sign-up', async () => {
+  as('signedOut');
   const user = userEvent.setup();
   const router = open('/');
   await screen.findByRole('heading', { level: 1, name: 'Meet Someone New' }, { timeout: 4000 });
@@ -34,7 +50,7 @@ test('first visit: splash, then all three steps, then home', async () => {
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await screen.findByRole('heading', { level: 1, name: 'Your Privacy Matters' });
   await user.click(screen.getByRole('button', { name: 'Get Started' }));
-  await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/signup'));
   expect(useOnboarding.getState().completed).toBe(true);
 });
 
@@ -44,22 +60,72 @@ test('returning visit skips the introduction', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/home'), { timeout: 4000 });
 });
 
-test('home shows what Firebase reports, and can check again', async () => {
-  report({ firebase: 'up', database: 'rules_missing' });
-  open('/home');
-  expect(await screen.findByText('Rules missing')).toBeVisible();
-
-  report({ firebase: 'up', database: 'up' });
-  await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
-  await waitFor(() => expect(screen.getAllByText('Running')).toHaveLength(3));
+test.each([
+  ['signedOut', '/login'],
+  ['unverified', '/verify'],
+  ['needsProfile', '/setup'],
+  ['suspended', '/suspended'],
+] as const)('%s people cannot open the app', async (status, path) => {
+  as(status);
+  const router = open('/home');
+  await waitFor(() => expect(router.state.location.pathname).toBe(path));
 });
 
-test('a site without Firebase never claims the database is running', async () => {
-  report({ firebase: 'not_set_up', database: 'unknown' });
-  open('/home');
-  expect(await screen.findByText('Not connected')).toBeVisible();
-  expect(screen.getByText('Unknown')).toBeVisible();
-  expect(screen.getAllByText('Running')).toHaveLength(1);
+test('someone under 18 is turned away, their login is deleted, and they cannot retry', async () => {
+  as('needsProfile');
+  vi.mocked(auth.deleteLogin).mockResolvedValue();
+  const user = userEvent.setup();
+  const router = open('/setup');
+  const birth = `${new Date().getUTCFullYear() - 17}-01-01`;
+  await user.type(await screen.findByLabelText('Date of birth'), birth);
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByRole('heading', { name: 'You can’t join Heylo' });
+  expect(auth.deleteLogin).toHaveBeenCalled();
+  expect(profiles.createAccount).not.toHaveBeenCalled();
+  as('signedOut');
+  await router.navigate('/signup');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/not-available'));
+});
+
+test('an adult can fill in a profile and finish', async () => {
+  as('needsProfile');
+  vi.mocked(profiles.createAccount).mockResolvedValue();
+  const user = userEvent.setup();
+  open('/setup');
+  await user.type(await screen.findByLabelText('Date of birth'), '2000-01-31');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await user.type(await screen.findByLabelText('Display name'), 'Ana');
+  await user.type(screen.getByLabelText('Username'), 'Ana_1');
+  await user.selectOptions(screen.getByLabelText('Gender'), 'female');
+  await user.selectOptions(screen.getByLabelText('Country'), 'PH');
+  await user.click(screen.getByRole('button', { name: 'English' }));
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await user.click(await screen.findByRole('button', { name: 'Anime' }));
+  await user.type(screen.getByLabelText('Search or add your own'), 'Chess{Enter}');
+  expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
+  await user.click(screen.getByRole('checkbox'));
+  await user.click(screen.getByRole('button', { name: 'Finish' }));
+  expect(profiles.createAccount).toHaveBeenCalledWith(
+    'ana',
+    new Date('2000-01-31T00:00:00Z'),
+    expect.objectContaining({
+      username: 'ana_1', gender: 'female', country: 'PH', languages: ['English'],
+      interests: ['Anime', 'Chess'],
+    }),
+  );
+});
+
+test('a failed login shows a clear message', async () => {
+  as('signedOut');
+  vi.mocked(auth.logIn).mockRejectedValue(
+    Object.assign(new Error('x'), { code: 'auth/invalid-credential' }),
+  );
+  const user = userEvent.setup();
+  open('/login');
+  await user.type(await screen.findByLabelText('Email'), 'ana@example.com');
+  await user.type(screen.getByLabelText('Password'), 'wrong password');
+  await user.click(screen.getByRole('button', { name: 'Log in' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('aren’t right');
 });
 
 test('appearance settings apply at once and are saved', async () => {

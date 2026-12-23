@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   website:
+    # The site never goes live with rules that failed their tests.
+    needs: database-rules
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,7 +31,7 @@ jobs:
       - name: Lint, types, tests and build
         run: npm run check
         working-directory: frontend
-      - name: Publish to Firebase Hosting
+      - name: Publish the rules and the website
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -42,6 +44,9 @@ jobs:
           trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
           printf '%s' "$SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
           project=$(jq -er .project_id "$GOOGLE_APPLICATION_CREDENTIALS")
+          export PROJECT_ID="$project"
+          npm ci --prefix tools
+          node tools/publish-rules.mjs
           npx --yes firebase-tools@16.0.1 deploy --only hosting --project "$project" --non-interactive
 
   database-rules:

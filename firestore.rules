@@ -1,12 +1,130 @@
 rules_version = '2';
 
-// Anything not opened here is closed to everyone. Each phase opens only what it needs,
-// and frontend/rules-tests proves it.
+// Anything not opened here is closed to everyone.
+// frontend/rules-tests checks these rules on every push.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Read by the Service status card on the Home screen.
-    match /system/status {
-      allow get: if true;
+
+    // --- who is asking -------------------------------------------------------
+
+    // Signed in within 30 days, with a confirmed email address.
+    function verified() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.auth_time > request.time.toMillis() / 1000 - 2592000;
+    }
+    function isMe(uid) { return verified() && request.auth.uid == uid; }
+    function privateOf(uid) {
+      return get(/databases/$(database)/documents/private/$(uid)).data;
+    }
+    function banned(uid) {
+      return exists(/databases/$(database)/documents/bans/$(uid))
+        && get(/databases/$(database)/documents/bans/$(uid)).data.until > request.time;
+    }
+    // A finished adult account that is not banned, on a session that was not revoked.
+    function member() {
+      return verified()
+        && privateOf(request.auth.uid).sessionsValidFrom.toMillis() / 1000 - 1
+           <= request.auth.token.auth_time
+        && !banned(request.auth.uid);
+    }
+
+    // --- checking values -----------------------------------------------------
+
+    function text(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+    function tags(value, max) {
+      return value is list && value.size() <= max && value.join('').size() <= max * 30;
+    }
+    // Whole years, counted in UTC the same way as the app (utils/age.ts).
+    function years(birth) {
+      return request.time.year() - birth.year()
+        - ((request.time.month() < birth.month()
+            || (request.time.month() == birth.month() && request.time.day() < birth.day()))
+           ? 1 : 0);
+    }
+
+    // --- private: birth date and settings, for the owner only ----------------
+
+    match /private/{uid} {
+      function shape(data) {
+        return data.keys().hasOnly(['birthDate', 'termsAcceptedAt', 'createdAt',
+            'sessionsValidFrom', 'country', 'gender', 'interests', 'visibility'])
+          && data.gender in ['male', 'female', 'non-binary']
+          && tags(data.interests, 12)
+          && data.country.matches('[A-Z]{2}')
+          && data.visibility.keys().hasOnly(['country', 'interests', 'gender'])
+          && data.visibility.country is bool
+          && data.visibility.interests is bool
+          && data.visibility.gender is bool;
+      }
+      allow get: if isMe(uid);
+      allow create: if isMe(uid) && !banned(uid)
+        && shape(request.resource.data)
+        && request.resource.data.birthDate is timestamp
+        && years(request.resource.data.birthDate) >= 18
+        && years(request.resource.data.birthDate) <= 110
+        && request.resource.data.termsAcceptedAt == request.time
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.sessionsValidFrom == timestamp.value(0)
+        && existsAfter(/databases/$(database)/documents/profiles/$(uid));
+      // The birth date can never be edited to get around the age limit.
+      allow update: if isMe(uid)
+        && shape(request.resource.data)
+        && request.resource.data.birthDate == resource.data.birthDate
+        && request.resource.data.termsAcceptedAt == resource.data.termsAcceptedAt
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.sessionsValidFrom == resource.data.sessionsValidFrom
+            || request.resource.data.sessionsValidFrom == request.time);
+      allow delete: if isMe(uid);
+    }
+
+    // --- profiles: what other members see ------------------------------------
+
+    match /profiles/{uid} {
+      function valid(data) {
+        return data.keys().hasOnly(['displayName', 'username', 'age', 'gender', 'country',
+            'languages', 'bio', 'interests', 'personalities', 'purposes', 'style', 'photo',
+            'updatedAt'])
+          && text(data.displayName, 1, 30)
+          && data.username.matches('[a-z0-9_]{3,20}')
+          && data.gender in ['male', 'female', 'non-binary', '']
+          && data.country.matches('([A-Z]{2})?')
+          && tags(data.languages, 8) && data.languages.size() >= 1
+          && text(data.bio, 0, 200)
+          && tags(data.interests, 12)
+          && tags(data.personalities, 5)
+          && tags(data.purposes, 7)
+          && data.style in ['', 'listener', 'balanced', 'talker']
+          && text(data.photo, 0, 60000)
+          && data.photo.matches('(data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+)?')
+          && data.updatedAt == request.time
+          // The age must be the real one, and the username must be reserved for this person.
+          && data.age == years(getAfter(/databases/$(database)/documents/private/$(uid)).data.birthDate)
+          && getAfter(/databases/$(database)/documents/usernames/$(data.username)).data.uid == uid;
+      }
+      allow get: if isMe(uid) || member();
+      allow create: if isMe(uid) && !banned(uid) && valid(request.resource.data);
+      allow update: if isMe(uid) && member() && valid(request.resource.data);
+      allow delete: if isMe(uid)
+        && !existsAfter(/databases/$(database)/documents/private/$(uid));
+    }
+
+    match /usernames/{name} {
+      allow get: if verified();
+      allow create: if verified()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username == name;
+      allow delete: if verified()
+        && resource.data.uid == request.auth.uid
+        && (!existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid))
+            || getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username != name);
+    }
+
+    match /bans/{uid} {
+      allow get: if isMe(uid);
     }
   }
 }

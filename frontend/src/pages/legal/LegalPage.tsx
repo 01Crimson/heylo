@@ -1,0 +1,59 @@
+import { useNavigate } from 'react-router';
+import { Button } from '@/components/ui';
+import { AuthLayout } from '@/layouts/AuthLayout';
+
+interface Document {
+  title: string;
+  sections: [heading: string, text: string][];
+}
+
+export const terms: Document = {
+  title: 'Terms of Service',
+  sections: [
+    ['Who can use Heylo', 'You must be 18 or older. One person, one account, with your real age.'],
+    ['What you agree to', 'Follow the Community Guidelines, respect other people, and don’t record or share a call without everyone’s permission.'],
+    ['Your account', 'Keep your password private. You can delete your account at any time in Settings.'],
+    ['When we step in', 'We can suspend or ban accounts that break the rules. We show the reason, and you can appeal.'],
+    ['No guarantees', 'Heylo is an early test version. It may stop working, change or lose data, and we don’t control what other people say or do.'],
+  ],
+};
+
+export const privacy: Document = {
+  title: 'Privacy Policy',
+  sections: [
+    ['What we store', 'Your email address, birth date, country, profile, settings and when you agreed to the terms. If you log in with Google, we get your email address from Google.'],
+    ['What others see', 'Your name, username, age, photo, languages and the details you choose to show. Never your birth date, email address or exact location.'],
+    ['Calls', 'Video and audio are not recorded or saved.'],
+    ['Where it is kept', 'Your information is stored with Google Firebase. The website’s code is published from GitHub, which holds no personal information.'],
+    ['Deleting it', 'Deleting your account removes your profile, private details and login straight away.'],
+  ],
+};
+
+export const guidelines: Document = {
+  title: 'Community Guidelines',
+  sections: [
+    ['Adults only', 'No one under 18. If you meet someone who seems younger, leave and report them.'],
+    ['Keep it clean', 'No nudity or sexual content.'],
+    ['Be kind', 'No harassment, threats, hate speech or bullying.'],
+    ['Be real', 'No scams, spam, fake identities or prerecorded video.'],
+    ['Respect privacy', 'Don’t record people or pressure them for personal details. Keep your own to yourself, too.'],
+    ['Leave anytime', 'You never owe anyone a conversation.'],
+  ],
+};
+
+export function LegalPage({ title, sections }: Document) {
+  const navigate = useNavigate();
+  return (
+    <AuthLayout title={title} intro="Draft for the test version. Last updated 23 December 2026." wide>
+      <div className="space-y-6">
+        {sections.map(([heading, text]) => (
+          <section key={heading}>
+            <h2 className="text-headline">{heading}</h2>
+            <p className="text-body mt-1 text-ink-2">{text}</p>
+          </section>
+        ))}
+        <Button onClick={() => void navigate('/')}>Open Heylo</Button>
+      </div>
+    </AuthLayout>
+  );
+}

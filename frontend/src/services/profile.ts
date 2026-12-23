@@ -1,0 +1,104 @@
+import type { Gender, PrivateData, Profile, Visibility } from '@/types/user';
+import { ageOn } from '@/utils/age';
+import { UserError } from './errors';
+import { firebase } from './firebase';
+
+const sdk = () => import('firebase/firestore');
+
+export interface ProfileDraft extends Omit<Profile, 'age' | 'country' | 'gender'> {
+  gender: Gender;
+  country: string;
+}
+
+/** Hidden details are removed before saving, so other people's browsers never get them. */
+export function toPublic(draft: ProfileDraft, birthDate: Date, visible: Visibility): Profile {
+  return {
+    username: draft.username,
+    languages: draft.languages,
+    personalities: draft.personalities,
+    purposes: draft.purposes,
+    style: draft.style,
+    photo: draft.photo,
+    displayName: draft.displayName.trim(),
+    bio: draft.bio.trim(),
+    age: ageOn(birthDate),
+    gender: visible.gender ? draft.gender : '',
+    country: visible.country ? draft.country : '',
+    interests: visible.interests ? draft.interests : [],
+  };
+}
+
+const hiddenCopy = ({ country, gender, interests }: ProfileDraft) => ({ country, gender, interests });
+
+export async function usernameIsFree(username: string): Promise<boolean> {
+  const { doc, getDoc } = await sdk();
+  const { db } = await firebase();
+  return !(await getDoc(doc(db, 'usernames', username))).exists();
+}
+
+export async function createAccount(uid: string, birthDate: Date, draft: ProfileDraft) {
+  if (!(await usernameIsFree(draft.username))) {
+    throw new UserError('That username is taken. Try another one.');
+  }
+  const { doc, serverTimestamp, Timestamp, writeBatch } = await sdk();
+  const { db } = await firebase();
+  const visibility: Visibility = { country: true, interests: true, gender: true };
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'private', uid), {
+    birthDate: Timestamp.fromDate(birthDate),
+    termsAcceptedAt: serverTimestamp(),
+    createdAt: serverTimestamp(),
+    sessionsValidFrom: Timestamp.fromMillis(0),
+    ...hiddenCopy(draft),
+    visibility,
+  });
+  batch.set(doc(db, 'profiles', uid), {
+    ...toPublic(draft, birthDate, visibility),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'usernames', draft.username), { uid });
+  await batch.commit();
+}
+
+export async function saveProfile(
+  uid: string,
+  previousUsername: string,
+  account: PrivateData,
+  next: ProfileDraft,
+  visibility: Visibility,
+) {
+  const renamed = next.username !== previousUsername;
+  if (renamed && !(await usernameIsFree(next.username))) {
+    throw new UserError('That username is taken. Try another one.');
+  }
+  const { doc, serverTimestamp, writeBatch } = await sdk();
+  const { db } = await firebase();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'profiles', uid), {
+    ...toPublic(next, account.birthDate, visibility),
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'private', uid), { ...hiddenCopy(next), visibility });
+  if (renamed) {
+    batch.set(doc(db, 'usernames', next.username), { uid });
+    batch.delete(doc(db, 'usernames', previousUsername));
+  }
+  await batch.commit();
+}
+
+/** Every signed-in device, this one included, has to log in again. */
+export async function endAllSessions(uid: string) {
+  const { doc, serverTimestamp, updateDoc } = await sdk();
+  const { db } = await firebase();
+  await updateDoc(doc(db, 'private', uid), { sessionsValidFrom: serverTimestamp() });
+}
+
+export async function deleteAccountData(uid: string, username: string) {
+  const { doc, writeBatch } = await sdk();
+  const { db } = await firebase();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'usernames', username));
+  batch.delete(doc(db, 'profiles', uid));
+  batch.delete(doc(db, 'private', uid));
+  await batch.commit();
+}

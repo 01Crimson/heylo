@@ -1,24 +1,30 @@
-import { Settings, UserRound } from 'lucide-react';
+import { PencilLine, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { Button, StateView } from '@/components/ui';
+import { ProfileCard } from '@/components/profile/ProfileCard';
+import { Button, IconButton } from '@/components/ui';
 import { PageHeader } from '@/layouts/PageHeader';
+import { useSession } from '@/stores/session';
 
 export default function ProfilePage() {
   const navigate = useNavigate();
+  const profile = useSession((s) => s.profile);
+  if (!profile) return null;
   return (
-    <>
-      <PageHeader title="Profile" />
-      <StateView
-        icon={UserRound}
-        title="Profiles aren’t built yet"
+    <div className="mx-auto max-w-xl">
+      <PageHeader
+        title="Profile"
         action={
-          <Button icon={Settings} onClick={() => void navigate('/settings')}>
-            Open settings
+          <IconButton icon={Settings} label="Settings" onClick={() => void navigate('/settings')} />
+        }
+      />
+      <ProfileCard
+        profile={profile}
+        action={
+          <Button icon={PencilLine} onClick={() => void navigate('/profile/edit')}>
+            Edit profile
           </Button>
         }
-      >
-        Accounts come in Phase 2 and profiles in Phase 3. Appearance settings already work.
-      </StateView>
-    </>
+      />
+    </div>
   );
 }
